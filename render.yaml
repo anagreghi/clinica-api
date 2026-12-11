@@ -1,0 +1,13 @@
+# Blueprint do Render (plano gratuito). No painel: New → Blueprint → escolher este repositório.
+services:
+  - type: web
+    name: acolher-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      # origem do site Blazor no GitHub Pages, para o navegador poder chamar a API
+      - key: Cors__Origens__0
+        value: https://anagreghi.github.io
