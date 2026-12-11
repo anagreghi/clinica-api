@@ -1,0 +1,34 @@
+# Requisições de exemplo (VS Code com REST Client, ou Visual Studio / Rider)
+@api = http://localhost:5190
+
+GET {{api}}/api/servicos
+
+###
+GET {{api}}/api/profissionais
+
+###
+GET {{api}}/api/disponibilidade?servicoId=casal
+
+###
+# @name agendar
+POST {{api}}/api/agendamentos
+Content-Type: application/json
+
+{
+  "servicoId": "casal",
+  "profissionalId": "marina",
+  "inicio": "2026-12-16T14:00:00",
+  "modalidade": "Online",
+  "nome": "Paciente Demonstração",
+  "email": "paciente@exemplo.com",
+  "telefone": "(43) 99999-0000",
+  "consentimentoLgpd": true
+}
+
+###
+GET {{api}}/api/agendamentos/{{agendar.response.body.agendamento.protocolo}}
+X-Codigo-Acesso: {{agendar.response.body.codigoAcesso}}
+
+###
+POST {{api}}/api/agendamentos/{{agendar.response.body.agendamento.protocolo}}/cancelar
+X-Codigo-Acesso: {{agendar.response.body.codigoAcesso}}
