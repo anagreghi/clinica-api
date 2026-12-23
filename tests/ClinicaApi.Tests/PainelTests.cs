@@ -22,15 +22,19 @@ public sealed class PainelTests : IDisposable
     private readonly ApiFactory _api = new();
     private readonly HttpClient _http;
 
-    public PainelTests() => _http = _api.WithWebHostBuilder(b => b.UseSetting("Painel:Senha", Senha)).CreateClient();
+    public PainelTests() => _http = _api.WithWebHostBuilder(b => b
+        .UseSetting("Painel:Senha", Senha)
+        .UseSetting("Painel:Senhas:marina", "senha-da-marina")
+        .UseSetting("Painel:Senhas:rafael", "senha-do-rafael")).CreateClient();
 
     public void Dispose() => _api.Dispose();
 
-    private async Task EntrarAsync()
+    private async Task<LoginResponse> EntrarAsync(string? usuario = null, string senha = Senha)
     {
-        var resposta = await _http.PostAsJsonAsync("/api/painel/login", new { senha = Senha });
+        var resposta = await _http.PostAsJsonAsync("/api/painel/login", new { usuario, senha });
         var login = await resposta.Content.ReadFromJsonAsync<LoginResponse>(Json);
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login!.Token);
+        return login;
     }
 
     private async Task<AgendamentoResponse> AgendarAsync(string profissional, DateTime inicio)
@@ -91,6 +95,55 @@ public sealed class PainelTests : IDisposable
         Assert.Equal("rafael", Assert.Single((await ListarAsync("?profissionalId=rafael"))!).ProfissionalId);
         Assert.Equal("marina", Assert.Single((await ListarAsync("?ate=2026-12-14"))!).ProfissionalId);
         Assert.Equal("rafael", Assert.Single((await ListarAsync("?de=2026-12-15"))!).ProfissionalId);
+    }
+
+    [Fact]
+    public async Task Profissional_ve_so_as_proprias_sessoes()
+    {
+        await AgendarAsync("rafael", new(2026, 12, 15, 13, 0, 0));
+        await AgendarAsync("marina", new(2026, 12, 14, 8, 0, 0));
+
+        Assert.Equal("marina", (await EntrarAsync("Marina", "senha-da-marina")).ProfissionalId);
+        Assert.Equal("marina", Assert.Single((await ListarAsync())!).ProfissionalId);
+        Assert.Empty((await ListarAsync("?profissionalId=rafael"))!);
+
+        Assert.Null((await EntrarAsync("adm")).ProfissionalId);
+        Assert.Equal(2, (await ListarAsync())!.Count);
+    }
+
+    [Fact]
+    public async Task Profissional_nao_cancela_sessao_de_outro()
+    {
+        var doRafael = await AgendarAsync("rafael", new(2026, 12, 15, 13, 0, 0));
+
+        await EntrarAsync("marina", "senha-da-marina");
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.PostAsync($"{Rota}/{doRafael.Protocolo}/cancelar", null)).StatusCode);
+
+        await EntrarAsync("rafael", "senha-do-rafael");
+        Assert.Equal(StatusAgendamento.Confirmado, Assert.Single((await ListarAsync())!).Status);
+        Assert.Equal(HttpStatusCode.OK, (await _http.PostAsync($"{Rota}/{doRafael.Protocolo}/cancelar", null)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("adm", "senha-da-marina")]
+    [InlineData("rafael", "senha-da-marina")]
+    [InlineData("marina", Senha)]
+    [InlineData("beatriz", Senha)] // sem senha configurada
+    [InlineData("ninguem", Senha)]
+    public async Task Senha_vale_so_para_o_proprio_usuario(string usuario, string senha) =>
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await _http.PostAsJsonAsync("/api/painel/login", new { usuario, senha })).StatusCode);
+
+    [Fact]
+    public async Task Trocar_o_usuario_no_token_invalida_o_acesso()
+    {
+        var token = (await EntrarAsync("marina", "senha-da-marina")).Token;
+        foreach (var outro in new[] { "adm", "rafael", "" })
+        {
+            _http.DefaultRequestHeaders.Authorization =
+                new AuthenticationHeaderValue("Bearer", outro + token[token.IndexOf('.')..]);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Rota)).StatusCode);
+        }
     }
 
     [Fact]

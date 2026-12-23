@@ -5,12 +5,16 @@ namespace ClinicaApi.Contratos;
 
 public sealed class LoginRequest
 {
+    /// <summary>"adm" ou o id do profissional. Sem valor, vale "adm".</summary>
+    [StringLength(50)]
+    public string? Usuario { get; set; }
+
     [Required(ErrorMessage = "Informe a senha.")]
     [StringLength(200)]
     public string? Senha { get; set; }
 }
 
-public sealed record LoginResponse(string Token, DateTime ExpiraEmUtc);
+public sealed record LoginResponse(string Token, DateTime ExpiraEmUtc, string? ProfissionalId);
 
 public sealed record AgendamentoPainelResponse(
     string Protocolo,

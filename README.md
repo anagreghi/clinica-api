@@ -22,15 +22,17 @@ Exemplos prontos para executar em [`ClinicaApi.http`](ClinicaApi.http).
 
 ## Painel da clínica
 
-A equipe vê a agenda completa em `/painel` no site, usando estas rotas:
+Em `/painel` no site, cada profissional vê e cancela **só as próprias sessões**; a administração vê todas.
+A restrição é feita na API, não na tela: a sessão de outro profissional responde 404. Rotas:
 
 | Método | Rota | O que faz |
 | --- | --- | --- |
-| `POST` | `/api/painel/login` | Troca a senha da equipe por um token de 8 horas |
+| `POST` | `/api/painel/login` | Troca usuário (`adm` ou id do profissional) e senha por um token de 8 horas |
 | `GET` | `/api/painel/agendamentos?de=&ate=&profissionalId=` | Sessões do período, com os dados do paciente |
 | `POST` | `/api/painel/agendamentos/{protocolo}/cancelar` | Cancela pela clínica, sem prazo mínimo |
 
-A senha vem de `Painel:Senha` (no Render, variável `Painel__Senha`). Sem ela, o painel fica desligado.
+A senha da administração vem de `Painel:Senha` e a de cada profissional, de `Painel:Senhas:{id}` (no Render,
+`Painel__Senha` e `Painel__Senhas__marina`, `__rafael`, `__beatriz`). Quem não tem senha configurada não entra.
 No desenvolvimento: `dotnet user-secrets` ou a variável de ambiente `Painel__Senha`.
 
 ## Aviso por e-mail
@@ -76,7 +78,7 @@ Sem chave ou remetente, o aviso fica desligado.
 
 ## Testes
 
-42 testes com xUnit: regras unitárias e **testes de integração** com `WebApplicationFactory`, que
+50 testes com xUnit: regras unitárias e **testes de integração** com `WebApplicationFactory`, que
 sobem a API em memória com um banco SQLite isolado e relógio fixo (`FakeTimeProvider`).
 
 ```bash

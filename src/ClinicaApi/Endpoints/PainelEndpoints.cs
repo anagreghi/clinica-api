@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ClinicaApi.Endpoints;
 
-/// <summary>Rotas da equipe da clínica: ver a agenda completa e cancelar sessões.</summary>
+/// <summary>Rotas da equipe da clínica: cada profissional vê e cancela só as suas sessões; a administração, todas.</summary>
 public static class PainelEndpoints
 {
     public const string LimiteLogin = "painel-login";
@@ -20,41 +20,49 @@ public static class PainelEndpoints
 
         painel.MapPost("/login", Entrar)
             .RequireRateLimiting(LimiteLogin)
-            .WithSummary("Troca a senha da equipe por um token")
-            .WithDescription("Envie o token nas outras rotas do painel: `Authorization: Bearer {token}`. Vale por 8 horas.");
+            .WithSummary("Troca usuário e senha por um token")
+            .WithDescription("O usuário é `adm` ou o id do profissional. Envie o token nas outras rotas do painel: `Authorization: Bearer {token}`. Vale por 8 horas.");
 
         var protegido = painel.MapGroup("/agendamentos").AddEndpointFilter(async (ctx, proximo) =>
         {
             var acesso = ctx.HttpContext.RequestServices.GetRequiredService<AcessoPainel>();
-            return acesso.TokenValido(ctx.HttpContext.Request.Headers.Authorization)
-                ? await proximo(ctx)
-                : TypedResults.Problem("Entre com a senha da equipe.", statusCode: StatusCodes.Status401Unauthorized);
+            if (acesso.Validar(ctx.HttpContext.Request.Headers.Authorization) is { } usuario)
+            {
+                ctx.HttpContext.Items[typeof(UsuarioPainel)] = usuario;
+                return await proximo(ctx);
+            }
+            return TypedResults.Problem("Entre com seu usuário e senha.", statusCode: StatusCodes.Status401Unauthorized);
         }).ProducesProblem(StatusCodes.Status401Unauthorized);
 
         protegido.MapGet("/", Listar)
-            .WithSummary("Agenda da clínica")
+            .WithSummary("Agenda da clínica ou do profissional que entrou")
             .WithDescription("Sessões do período, com os dados do paciente. Sem `de`, começa hoje; sem `ate`, vai até o fim da agenda aberta.");
 
         protegido.MapPost("/{protocolo}/cancelar", Cancelar)
-            .WithSummary("Cancela uma sessão pela clínica, sem o prazo exigido do paciente");
+            .WithSummary("Cancela uma sessão pela clínica, sem o prazo exigido do paciente")
+            .WithDescription("Sessão de outro profissional responde 404, como se não existisse.");
     }
 
+    private static UsuarioPainel UsuarioDe(HttpContext http) => (UsuarioPainel)http.Items[typeof(UsuarioPainel)]!;
+
     private static Results<Ok<LoginResponse>, ProblemHttpResult> Entrar(LoginRequest pedido, AcessoPainel acesso) =>
-        acesso.Entrar(pedido.Senha) is var (token, expira)
-            ? TypedResults.Ok(new LoginResponse(token, expira))
-            : TypedResults.Problem("Senha incorreta.", statusCode: StatusCodes.Status401Unauthorized);
+        acesso.Entrar(pedido.Usuario, pedido.Senha) is var (token, expira, usuario)
+            ? TypedResults.Ok(new LoginResponse(token, expira, usuario.ProfissionalId))
+            : TypedResults.Problem("Usuário ou senha incorretos.", statusCode: StatusCodes.Status401Unauthorized);
 
     private static async Task<Ok<List<AgendamentoPainelResponse>>> Listar(
         DateOnly? de, DateOnly? ate, string? profissionalId,
-        ClinicaDbContext db, AgendaService agenda, HttpResponse resposta, CancellationToken ct)
+        ClinicaDbContext db, AgendaService agenda, HttpContext http, CancellationToken ct)
     {
-        resposta.Headers.CacheControl = "no-store"; // dados pessoais
+        http.Response.Headers.CacheControl = "no-store"; // dados pessoais
 
+        var somenteDe = UsuarioDe(http).ProfissionalId;
         var inicio = (de ?? DateOnly.FromDateTime(agenda.AgoraLocal)).ToDateTime(TimeOnly.MinValue);
         var consulta = db.Agendamentos.AsNoTracking()
             .Include(a => a.Servico)
             .Include(a => a.Profissional)
             .Where(a => a.Inicio >= inicio)
+            .Where(a => somenteDe == null || a.ProfissionalId == somenteDe)
             .Where(a => profissionalId == null || a.ProfissionalId == profissionalId);
         if (ate is { } ultimo)
         {
@@ -67,8 +75,8 @@ public static class PainelEndpoints
     }
 
     private static async Task<Results<Ok<AgendamentoPainelResponse>, NotFound<ProblemDetails>>> Cancelar(
-        string protocolo, AgendaService agenda, CancellationToken ct) =>
-        await agenda.CancelarPelaClinicaAsync(protocolo, ct) is { } agendamento
+        string protocolo, AgendaService agenda, HttpContext http, CancellationToken ct) =>
+        await agenda.CancelarPelaClinicaAsync(protocolo, UsuarioDe(http).ProfissionalId, ct) is { } agendamento
             ? TypedResults.Ok(agendamento.ParaPainel())
             : TypedResults.NotFound(new ProblemDetails
             {

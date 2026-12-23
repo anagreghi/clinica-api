@@ -145,11 +145,13 @@ public sealed class AgendaService(ClinicaDbContext db, TimeProvider relogio, IOp
     }
 
     /// <summary>Cancelamento feito pela equipe: não exige código nem prazo. Repetir a chamada não muda nada.</summary>
-    public async Task<Agendamento?> CancelarPelaClinicaAsync(string protocolo, CancellationToken ct)
+    /// <param name="somenteDe">Restringe às sessões deste profissional; null permite qualquer uma.</param>
+    public async Task<Agendamento?> CancelarPelaClinicaAsync(string protocolo, string? somenteDe, CancellationToken ct)
     {
         var agendamento = await db.Agendamentos
             .Include(a => a.Servico)
             .Include(a => a.Profissional)
+            .Where(a => somenteDe == null || a.ProfissionalId == somenteDe)
             .FirstOrDefaultAsync(a => a.Protocolo == protocolo.ToUpperInvariant(), ct);
 
         if (agendamento is { Status: StatusAgendamento.Confirmado })
