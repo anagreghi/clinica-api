@@ -29,7 +29,7 @@ public sealed class PainelTests : IDisposable
 
     public void Dispose() => _api.Dispose();
 
-    private async Task<LoginResponse> EntrarAsync(string? usuario = null, string senha = Senha)
+    private async Task<LoginResponse> EntrarAsync(string usuario = "adm", string senha = Senha)
     {
         var resposta = await _http.PostAsJsonAsync("/api/painel/login", new { usuario, senha });
         var login = await resposta.Content.ReadFromJsonAsync<LoginResponse>(Json);
@@ -63,13 +63,13 @@ public sealed class PainelTests : IDisposable
     [Fact]
     public async Task Senha_errada_e_recusada() =>
         Assert.Equal(HttpStatusCode.Unauthorized,
-            (await _http.PostAsJsonAsync("/api/painel/login", new { senha = "errada" })).StatusCode);
+            (await _http.PostAsJsonAsync("/api/painel/login", new { usuario = "adm", senha = "errada" })).StatusCode);
 
     [Fact]
     public async Task Sem_senha_configurada_ninguem_entra()
     {
         using var http = _api.CreateClient();
-        Assert.Equal(HttpStatusCode.Unauthorized, (await http.PostAsJsonAsync("/api/painel/login", new { senha = "qualquer" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.PostAsJsonAsync("/api/painel/login", new { usuario = "adm", senha = "qualquer" })).StatusCode);
     }
 
     [Fact]
@@ -133,6 +133,13 @@ public sealed class PainelTests : IDisposable
     public async Task Senha_vale_so_para_o_proprio_usuario(string usuario, string senha) =>
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await _http.PostAsJsonAsync("/api/painel/login", new { usuario, senha })).StatusCode);
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public async Task So_a_senha_nao_basta(string? usuario) =>
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await _http.PostAsJsonAsync("/api/painel/login", new { usuario, senha = Senha })).StatusCode);
 
     [Fact]
     public async Task Trocar_o_usuario_no_token_invalida_o_acesso()

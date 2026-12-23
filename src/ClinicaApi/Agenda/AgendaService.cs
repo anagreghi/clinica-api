@@ -34,12 +34,14 @@ public sealed class AgendaService(ClinicaDbContext db, TimeProvider relogio, IOp
         var fim = somenteData ?? Hoje.AddDays(_regras.DiasAFrente);
         var ocupados = await OcupadosAsync(profissionais.Select(p => p.Id).ToList(), inicio, fim, ct);
 
+        var bloqueios = await BloqueiosAsync(profissionais.Select(p => p.Id).ToList(), inicio, fim, ct);
+
         var resultado = new List<HorariosDoDia>();
         for (var dia = inicio; dia <= fim; dia = dia.AddDays(1))
         {
             foreach (var p in profissionais)
             {
-                var horarios = GerarHorarios(servico, p, dia, ocupados.GetValueOrDefault(p.Id, []));
+                var horarios = GerarHorarios(servico, p, dia, ocupados.GetValueOrDefault(p.Id, []), bloqueios[p.Id]);
                 if (horarios.Count > 0)
                     resultado.Add(new HorariosDoDia(dia, p, horarios));
             }
@@ -74,7 +76,9 @@ public sealed class AgendaService(ClinicaDbContext db, TimeProvider relogio, IOp
         try
         {
             var ocupados = await OcupadosAsync([profissional!.Id], data, data, ct);
-            var livres = GerarHorarios(servico!, profissional, data, ocupados.GetValueOrDefault(profissional.Id, []));
+            var bloqueios = await BloqueiosAsync([profissional.Id], data, data, ct);
+            var livres = GerarHorarios(servico!, profissional, data,
+                ocupados.GetValueOrDefault(profissional.Id, []), bloqueios[profissional.Id]);
             if (!livres.Contains(TimeOnly.FromDateTime(inicio)) || inicio.Second != 0 || inicio.Millisecond != 0)
                 return new ResultadoCriacao.Indisponivel(
                     "Esse horário não está disponível. Consulte GET /api/disponibilidade para ver os horários livres.");
@@ -163,12 +167,39 @@ public sealed class AgendaService(ClinicaDbContext db, TimeProvider relogio, IOp
         return agendamento;
     }
 
+    /// <summary>Tira o período da agenda aberta. Sessões já marcadas nele continuam valendo e são contadas no retorno.</summary>
+    public async Task<(Bloqueio Bloqueio, int SessoesMarcadas)> BloquearAsync(Bloqueio bloqueio, CancellationToken ct)
+    {
+        // mesma trava do agendamento: nenhuma reserva entra entre gravar o bloqueio e contar as sessões
+        await Trava.WaitAsync(ct);
+        try
+        {
+            db.Bloqueios.Add(bloqueio);
+            await db.SaveChangesAsync(ct);
+
+            var agora = AgoraLocal;
+            var de = bloqueio.De.ToDateTime(TimeOnly.MinValue);
+            var ate = bloqueio.Ate.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            var sessoes = await db.Agendamentos.AsNoTracking()
+                .Where(a => a.ProfissionalId == bloqueio.ProfissionalId && a.Status == StatusAgendamento.Confirmado)
+                .Where(a => a.Inicio >= de && a.Inicio < ate && a.Fim > agora)
+                .Select(a => new { a.Inicio, a.Fim })
+                .ToListAsync(ct);
+            return (bloqueio, sessoes.Count(s => bloqueio.Atinge(s.Inicio, s.Fim)));
+        }
+        finally
+        {
+            Trava.Release();
+        }
+    }
+
     public DateTime PodeCancelarAte(Agendamento agendamento) =>
         agendamento.Inicio.AddHours(-_regras.PrazoCancelamentoHoras);
 
     /// <summary>Monta a grade de horários do dia e retira o que já passou, o que é cedo demais e o que conflita.</summary>
     private List<TimeOnly> GerarHorarios(
-        Servico servico, Profissional profissional, DateOnly data, IReadOnlyList<(DateTime Inicio, DateTime Fim)> ocupados)
+        Servico servico, Profissional profissional, DateOnly data, IReadOnlyList<(DateTime Inicio, DateTime Fim)> ocupados,
+        IEnumerable<Bloqueio> bloqueios)
     {
         if (data < Hoje || data > Hoje.AddDays(_regras.DiasAFrente) || Feriados.EhFeriado(data))
             return [];
@@ -184,7 +215,8 @@ public sealed class AgendaService(ClinicaDbContext db, TimeProvider relogio, IOp
             {
                 var inicio = data.ToDateTime(TimeOnly.FromTimeSpan(t));
                 var fim = inicio + duracao;
-                var conflita = ocupados.Any(o => inicio < o.Fim + Intervalo && o.Inicio < fim + Intervalo);
+                var conflita = ocupados.Any(o => inicio < o.Fim + Intervalo && o.Inicio < fim + Intervalo)
+                    || bloqueios.Any(b => b.Atinge(inicio, fim));
                 if (inicio >= limite && !conflita)
                     horarios.Add(TimeOnly.FromTimeSpan(t));
             }
@@ -209,6 +241,12 @@ public sealed class AgendaService(ClinicaDbContext db, TimeProvider relogio, IOp
             .GroupBy(s => s.ProfissionalId)
             .ToDictionary(g => g.Key, g => g.Select(s => (s.Inicio, s.Fim)).ToList());
     }
+
+    private async Task<ILookup<string, Bloqueio>> BloqueiosAsync(
+        List<string> profissionalIds, DateOnly de, DateOnly ate, CancellationToken ct) =>
+        (await db.Bloqueios.AsNoTracking()
+            .Where(b => profissionalIds.Contains(b.ProfissionalId) && b.De <= ate && b.Ate >= de)
+            .ToListAsync(ct)).ToLookup(b => b.ProfissionalId);
 
     private async Task<string> NovoProtocoloAsync(DateOnly data, CancellationToken ct)
     {

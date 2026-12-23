@@ -69,7 +69,7 @@ var origens = builder.Configuration.GetSection("Cors:Origens").Get<string[]>() ?
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(origens)
     .WithHeaders("Content-Type", "Authorization", CodigoAcesso.Header)
-    .WithMethods("GET", "POST")));
+    .WithMethods("GET", "POST", "DELETE")));
 
 builder.Services.AddHealthChecks().AddDbContextCheck<ClinicaDbContext>();
 

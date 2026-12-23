@@ -20,11 +20,10 @@ public sealed class AcessoPainel(IConfiguration configuracao, IDataProtectionPro
     public const string Administracao = "adm";
     public static readonly TimeSpan Validade = TimeSpan.FromHours(8);
 
-    /// <param name="usuario">"adm" ou o id do profissional. Vazio vale como "adm".</param>
+    /// <param name="usuario">"adm" ou o id do profissional.</param>
     public (string Token, DateTime ExpiraEmUtc, UsuarioPainel Usuario)? Entrar(string? usuario, string? senha)
     {
-        var quem = Identificar(usuario);
-        if (SenhaDe(quem) is not { } correta || senha is null
+        if (Identificar(usuario) is not { } quem || SenhaDe(quem) is not { } correta || senha is null
             || !CryptographicOperations.FixedTimeEquals(Hash(senha), Hash(correta)))
             return null;
 
@@ -43,8 +42,7 @@ public sealed class AcessoPainel(IConfiguration configuracao, IDataProtectionPro
         var partes = authorization[prefixo.Length..].Trim().Split('.', 2);
         if (partes.Length != 2)
             return null;
-        var quem = Identificar(partes[0]);
-        if (SenhaDe(quem) is not { } senha)
+        if (Identificar(partes[0]) is not { } quem || SenhaDe(quem) is not { } senha)
             return null;
 
         try
@@ -58,9 +56,11 @@ public sealed class AcessoPainel(IConfiguration configuracao, IDataProtectionPro
         }
     }
 
-    private static UsuarioPainel Identificar(string? usuario)
+    private static UsuarioPainel? Identificar(string? usuario)
     {
-        var id = string.IsNullOrWhiteSpace(usuario) ? Administracao : usuario.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(usuario))
+            return null;
+        var id = usuario.Trim().ToLowerInvariant();
         return new UsuarioPainel(id, id == Administracao ? null : id);
     }
 

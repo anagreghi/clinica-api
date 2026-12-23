@@ -7,6 +7,7 @@ public sealed class ClinicaDbContext(DbContextOptions<ClinicaDbContext> options)
 {
     public DbSet<Servico> Servicos => Set<Servico>();
     public DbSet<Profissional> Profissionais => Set<Profissional>();
+    public DbSet<Bloqueio> Bloqueios => Set<Bloqueio>();
     public DbSet<Agendamento> Agendamentos => Set<Agendamento>();
 
     protected override void OnModelCreating(ModelBuilder model)
@@ -31,6 +32,12 @@ public sealed class ClinicaDbContext(DbContextOptions<ClinicaDbContext> options)
         {
             e.HasKey(ps => new { ps.ProfissionalId, ps.ServicoId });
             e.HasOne<Servico>().WithMany().HasForeignKey(ps => ps.ServicoId);
+        });
+
+        model.Entity<Bloqueio>(e =>
+        {
+            e.HasOne<Profissional>().WithMany().HasForeignKey(b => b.ProfissionalId);
+            e.HasIndex(b => new { b.ProfissionalId, b.Ate });
         });
 
         model.Entity<Agendamento>(e =>

@@ -95,6 +95,35 @@ namespace ClinicaApi.Dados.Migrations
                     b.ToTable("Agendamentos");
                 });
 
+            modelBuilder.Entity("ClinicaApi.Dominio.Bloqueio", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("Ate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("De")
+                        .HasColumnType("TEXT");
+
+                    b.Property<TimeOnly?>("HoraFim")
+                        .HasColumnType("TEXT");
+
+                    b.Property<TimeOnly?>("HoraInicio")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProfissionalId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProfissionalId", "Ate");
+
+                    b.ToTable("Bloqueios");
+                });
+
             modelBuilder.Entity("ClinicaApi.Dominio.JanelaAtendimento", b =>
                 {
                     b.Property<int>("Id")
@@ -418,6 +447,15 @@ namespace ClinicaApi.Dados.Migrations
                     b.Navigation("Profissional");
 
                     b.Navigation("Servico");
+                });
+
+            modelBuilder.Entity("ClinicaApi.Dominio.Bloqueio", b =>
+                {
+                    b.HasOne("ClinicaApi.Dominio.Profissional", null)
+                        .WithMany()
+                        .HasForeignKey("ProfissionalId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ClinicaApi.Dominio.JanelaAtendimento", b =>

@@ -23,7 +23,7 @@ public static class PainelEndpoints
             .WithSummary("Troca usuário e senha por um token")
             .WithDescription("O usuário é `adm` ou o id do profissional. Envie o token nas outras rotas do painel: `Authorization: Bearer {token}`. Vale por 8 horas.");
 
-        var protegido = painel.MapGroup("/agendamentos").AddEndpointFilter(async (ctx, proximo) =>
+        var protegido = painel.MapGroup("").AddEndpointFilter(async (ctx, proximo) =>
         {
             var acesso = ctx.HttpContext.RequestServices.GetRequiredService<AcessoPainel>();
             if (acesso.Validar(ctx.HttpContext.Request.Headers.Authorization) is { } usuario)
@@ -34,13 +34,24 @@ public static class PainelEndpoints
             return TypedResults.Problem("Entre com seu usuário e senha.", statusCode: StatusCodes.Status401Unauthorized);
         }).ProducesProblem(StatusCodes.Status401Unauthorized);
 
-        protegido.MapGet("/", Listar)
+        protegido.MapGet("/agendamentos", Listar)
             .WithSummary("Agenda da clínica ou do profissional que entrou")
             .WithDescription("Sessões do período, com os dados do paciente. Sem `de`, começa hoje; sem `ate`, vai até o fim da agenda aberta.");
 
-        protegido.MapPost("/{protocolo}/cancelar", Cancelar)
+        protegido.MapPost("/agendamentos/{protocolo}/cancelar", Cancelar)
             .WithSummary("Cancela uma sessão pela clínica, sem o prazo exigido do paciente")
             .WithDescription("Sessão de outro profissional responde 404, como se não existisse.");
+
+        protegido.MapGet("/bloqueios", ListarBloqueios)
+            .WithSummary("Períodos sem atendimento, de hoje em diante");
+
+        protegido.MapPost("/bloqueios", Bloquear)
+            .WithSummary("Marca datas e horários em que o profissional não atende")
+            .WithDescription("Os horários somem de `/api/disponibilidade` e não aceitam reserva. As horas valem para cada dia " +
+                             "do período; sem elas, bloqueia o dia inteiro. Sessões já marcadas não são canceladas.");
+
+        protegido.MapDelete("/bloqueios/{id:int}", Desbloquear)
+            .WithSummary("Remove um bloqueio e reabre os horários");
     }
 
     private static UsuarioPainel UsuarioDe(HttpContext http) => (UsuarioPainel)http.Items[typeof(UsuarioPainel)]!;
@@ -72,6 +83,57 @@ public static class PainelEndpoints
 
         var sessoes = await consulta.OrderBy(a => a.Inicio).ThenBy(a => a.ProfissionalId).ToListAsync(ct);
         return TypedResults.Ok(sessoes.Select(a => a.ParaPainel()).ToList());
+    }
+
+    private static async Task<Ok<List<BloqueioResponse>>> ListarBloqueios(
+        ClinicaDbContext db, AgendaService agenda, HttpContext http, CancellationToken ct)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var somenteDe = UsuarioDe(http).ProfissionalId;
+        var hoje = DateOnly.FromDateTime(agenda.AgoraLocal);
+        var bloqueios = await db.Bloqueios.AsNoTracking()
+            .Where(b => b.Ate >= hoje && (somenteDe == null || b.ProfissionalId == somenteDe))
+            .OrderBy(b => b.De).ThenBy(b => b.HoraInicio).ThenBy(b => b.Id)
+            .ToListAsync(ct);
+        return TypedResults.Ok(bloqueios.Select(b => b.ParaResposta()).ToList());
+    }
+
+    private static async Task<Results<Ok<BloqueioCriadoResponse>, ValidationProblem>> Bloquear(
+        NovoBloqueioRequest pedido, ClinicaDbContext db, AgendaService agenda, HttpContext http, CancellationToken ct)
+    {
+        var usuario = UsuarioDe(http);
+        var profissionalId = pedido.ProfissionalId ?? usuario.ProfissionalId;
+        if (!usuario.Administrador && profissionalId != usuario.ProfissionalId)
+            return Invalido("profissionalId", "Você só pode bloquear a própria agenda.");
+        if (profissionalId is null || !await db.Profissionais.AnyAsync(p => p.Id == profissionalId, ct))
+            return Invalido("profissionalId", "Escolha o profissional.");
+        if (pedido.Ate < DateOnly.FromDateTime(agenda.AgoraLocal))
+            return Invalido("ate", "Esse período já passou.");
+
+        var (bloqueio, sessoes) = await agenda.BloquearAsync(new Bloqueio
+        {
+            ProfissionalId = profissionalId, De = pedido.De!.Value, Ate = pedido.Ate!.Value,
+            HoraInicio = pedido.HoraInicio, HoraFim = pedido.HoraFim,
+        }, ct);
+        return TypedResults.Ok(new BloqueioCriadoResponse(bloqueio.ParaResposta(), sessoes));
+
+        static ValidationProblem Invalido(string campo, string erro) =>
+            TypedResults.ValidationProblem(new Dictionary<string, string[]> { [campo] = [erro] });
+    }
+
+    private static async Task<Results<NoContent, NotFound<ProblemDetails>>> Desbloquear(
+        int id, ClinicaDbContext db, HttpContext http, CancellationToken ct)
+    {
+        var somenteDe = UsuarioDe(http).ProfissionalId;
+        var removidos = await db.Bloqueios
+            .Where(b => b.Id == id && (somenteDe == null || b.ProfissionalId == somenteDe))
+            .ExecuteDeleteAsync(ct);
+        return removidos > 0
+            ? TypedResults.NoContent()
+            : TypedResults.NotFound(new ProblemDetails
+            {
+                Status = StatusCodes.Status404NotFound, Title = "Não encontrado", Detail = "Bloqueio não encontrado.",
+            });
     }
 
     private static async Task<Results<Ok<AgendamentoPainelResponse>, NotFound<ProblemDetails>>> Cancelar(

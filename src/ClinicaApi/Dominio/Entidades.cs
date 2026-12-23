@@ -51,6 +51,28 @@ public sealed class ProfissionalServico
     public required string ServicoId { get; set; }
 }
 
+/// <summary>
+/// Período em que o profissional não atende. As horas valem para cada dia do período; sem elas, é o dia inteiro.
+/// </summary>
+public sealed class Bloqueio
+{
+    public int Id { get; set; }
+    public required string ProfissionalId { get; set; }
+    public DateOnly De { get; set; }
+    public DateOnly Ate { get; set; }
+    public TimeOnly? HoraInicio { get; set; }
+    public TimeOnly? HoraFim { get; set; }
+
+    /// <summary>Encostar não conta: quem bloqueia até as 14h ainda atende às 14h.</summary>
+    public bool Atinge(DateTime inicio, DateTime fim)
+    {
+        var dia = DateOnly.FromDateTime(inicio);
+        return dia >= De && dia <= Ate
+            && (HoraInicio is null || TimeOnly.FromDateTime(fim) > HoraInicio)
+            && (HoraFim is null || TimeOnly.FromDateTime(inicio) < HoraFim);
+    }
+}
+
 public sealed class Agendamento
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();

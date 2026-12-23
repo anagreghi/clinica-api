@@ -30,6 +30,12 @@ A restrição é feita na API, não na tela: a sessão de outro profissional res
 | `POST` | `/api/painel/login` | Troca usuário (`adm` ou id do profissional) e senha por um token de 8 horas |
 | `GET` | `/api/painel/agendamentos?de=&ate=&profissionalId=` | Sessões do período, com os dados do paciente |
 | `POST` | `/api/painel/agendamentos/{protocolo}/cancelar` | Cancela pela clínica, sem prazo mínimo |
+| `GET` | `/api/painel/bloqueios` | Períodos sem atendimento, de hoje em diante |
+| `POST` | `/api/painel/bloqueios` | Bloqueia datas (dia inteiro ou faixa de horas) |
+| `DELETE` | `/api/painel/bloqueios/{id}` | Remove o bloqueio e reabre os horários |
+
+Horário bloqueado some da disponibilidade e recusa reserva. Sessões já marcadas no período não são
+canceladas: a resposta informa quantas são, para a equipe decidir.
 
 A senha da administração vem de `Painel:Senha` e a de cada profissional, de `Painel:Senhas:{id}` (no Render,
 `Painel__Senha` e `Painel__Senhas__marina`, `__rafael`, `__beatriz`). Quem não tem senha configurada não entra.
@@ -78,7 +84,7 @@ Sem chave ou remetente, o aviso fica desligado.
 
 ## Testes
 
-50 testes com xUnit: regras unitárias e **testes de integração** com `WebApplicationFactory`, que
+58 testes com xUnit: regras unitárias e **testes de integração** com `WebApplicationFactory`, que
 sobem a API em memória com um banco SQLite isolado e relógio fixo (`FakeTimeProvider`).
 
 ```bash
