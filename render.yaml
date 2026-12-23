@@ -14,6 +14,14 @@ services:
       # senha da equipe no painel: o Render pede o valor ao criar o serviço
       - key: Painel__Senha
         sync: false
+      # aviso por e-mail ao profissional (Brevo); sem estes valores a API funciona sem avisar
+      - key: Notificacao__ApiKey
+        sync: false
+      - key: Notificacao__Remetente
+        sync: false
+      # recebe os avisos de quem não tiver Notificacao__Emails__marina, __rafael ou __beatriz
+      - key: Notificacao__EmailPadrao
+        sync: false
       # o Render fica atrás do Cloudflare, que informa aqui o IP do visitante (limite por IP)
       - key: Proxy__HeaderIp
         value: CF-Connecting-IP

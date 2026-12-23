@@ -33,6 +33,21 @@ A equipe vê a agenda completa em `/painel` no site, usando estas rotas:
 A senha vem de `Painel:Senha` (no Render, variável `Painel__Senha`). Sem ela, o painel fica desligado.
 No desenvolvimento: `dotnet user-secrets` ou a variável de ambiente `Painel__Senha`.
 
+## Aviso por e-mail
+
+Quando uma sessão é agendada, o profissional recebe um e-mail com serviço, data, modalidade e protocolo.
+Os dados do paciente **não** vão no e-mail: ficam só no painel, que exige senha. O envio roda em segundo
+plano pela API HTTP da [Brevo](https://www.brevo.com), e uma falha nele não afeta o agendamento.
+
+| Variável | Valor |
+| --- | --- |
+| `Notificacao__ApiKey` | Chave da API da Brevo |
+| `Notificacao__Remetente` | Endereço verificado na Brevo |
+| `Notificacao__EmailPadrao` | Recebe os avisos de quem não tem e-mail próprio |
+| `Notificacao__Emails__marina` (`rafael`, `beatriz`) | Opcional: e-mail de cada profissional |
+
+Sem chave ou remetente, o aviso fica desligado.
+
 ## Regras de negócio
 
 - Horários gerados pelo **expediente** de cada profissional, pela **duração** do serviço e por um
@@ -61,7 +76,7 @@ No desenvolvimento: `dotnet user-secrets` ou a variável de ambiente `Painel__Se
 
 ## Testes
 
-32 testes com xUnit: regras unitárias e **testes de integração** com `WebApplicationFactory`, que
+42 testes com xUnit: regras unitárias e **testes de integração** com `WebApplicationFactory`, que
 sobem a API em memória com um banco SQLite isolado e relógio fixo (`FakeTimeProvider`).
 
 ```bash

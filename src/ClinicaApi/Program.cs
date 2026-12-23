@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using ClinicaApi.Agenda;
 using ClinicaApi.Dados;
 using ClinicaApi.Endpoints;
+using ClinicaApi.Notificacoes;
 using ClinicaApi.Painel;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
@@ -20,6 +21,11 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<AgendaService>();
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<AcessoPainel>();
+
+builder.Services.Configure<NotificacaoOptions>(builder.Configuration.GetSection("Notificacao"));
+builder.Services.AddHttpClient(EnvioDeAvisos.Cliente, c => c.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddSingleton<FilaDeAvisos>();
+builder.Services.AddHostedService<EnvioDeAvisos>();
 
 builder.Services.AddValidation();
 builder.Services.AddProblemDetails();

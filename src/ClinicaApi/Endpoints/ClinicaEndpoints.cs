@@ -1,6 +1,7 @@
 using ClinicaApi.Agenda;
 using ClinicaApi.Contratos;
 using ClinicaApi.Dados;
+using ClinicaApi.Notificacoes;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -85,11 +86,14 @@ public static class ClinicaEndpoints
     }
 
     private static async Task<Results<CreatedAtRoute<AgendamentoCriadoResponse>, ValidationProblem, Conflict<ProblemDetails>>> Criar(
-        NovoAgendamentoRequest pedido, AgendaService agenda, CancellationToken ct)
+        NovoAgendamentoRequest pedido, AgendaService agenda, FilaDeAvisos avisos, ILogger<FilaDeAvisos> log, CancellationToken ct)
     {
         switch (await agenda.CriarAsync(pedido, ct))
         {
             case ResultadoCriacao.Criado(var agendamento, var codigo):
+                if (!avisos.Enfileirar(agendamento))
+                    log.LogWarning("Fila de avisos cheia; {Protocolo} não foi avisado", agendamento.Protocolo);
+
                 var resposta = new AgendamentoCriadoResponse(
                     agendamento.ParaResposta(agenda.PodeCancelarAte(agendamento)),
                     codigo,
