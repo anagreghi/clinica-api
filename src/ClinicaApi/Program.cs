@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using ClinicaApi.Agenda;
 using ClinicaApi.Dados;
 using ClinicaApi.Endpoints;
+using ClinicaApi.Painel;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 
@@ -17,6 +18,8 @@ builder.Services.AddDbContext<ClinicaDbContext>(o =>
     o.UseSqlite(builder.Configuration.GetConnectionString("Clinica")));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<AgendaService>();
+builder.Services.AddDataProtection();
+builder.Services.AddSingleton<AcessoPainel>();
 
 builder.Services.AddValidation();
 builder.Services.AddProblemDetails();
@@ -37,18 +40,29 @@ builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.AddPolicy(ClinicaEndpoints.LimiteAgendamento, ctx => RateLimitPartition.GetFixedWindowLimiter(
-        ctx.Connection.RemoteIpAddress?.ToString() ?? "desconhecido",
+        IpDoVisitante(ctx),
         _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = builder.Configuration.GetValue("Agenda:AgendamentosPorMinuto", 5),
             Window = TimeSpan.FromMinutes(1),
         }));
+    // dificulta adivinhar a senha da equipe
+    o.AddPolicy(PainelEndpoints.LimiteLogin, ctx => RateLimitPartition.GetFixedWindowLimiter(
+        IpDoVisitante(ctx),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
+
+    // atrás de um proxy todos chegam com o IP dele; Proxy:HeaderIp diz em que header vem o IP do visitante.
+    // Só configure um header que o próprio proxy sobrescreva, senão o visitante pode forjá-lo.
+    string IpDoVisitante(HttpContext ctx) =>
+        builder.Configuration["Proxy:HeaderIp"] is { Length: > 0 } header && ctx.Request.Headers[header].FirstOrDefault() is { Length: > 0 } ip
+            ? ip
+            : ctx.Connection.RemoteIpAddress?.ToString() ?? "desconhecido";
 });
 
 var origens = builder.Configuration.GetSection("Cors:Origens").Get<string[]>() ?? [];
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(origens)
-    .WithHeaders("Content-Type", CodigoAcesso.Header)
+    .WithHeaders("Content-Type", "Authorization", CodigoAcesso.Header)
     .WithMethods("GET", "POST")));
 
 builder.Services.AddHealthChecks().AddDbContextCheck<ClinicaDbContext>();
@@ -81,6 +95,7 @@ app.MapGet("/", () => Results.Redirect("/docs")).ExcludeFromDescription();
 app.MapHealthChecks("/health");
 
 app.MapClinica();
+app.MapPainel();
 
 app.Run();
 

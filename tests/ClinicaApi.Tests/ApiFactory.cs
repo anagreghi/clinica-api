@@ -1,7 +1,6 @@
 using ClinicaApi.Dados;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,11 +15,11 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     // quinta-feira, 10/12/2026, 9h em Brasília (UTC-3)
     public static readonly DateTimeOffset Inicio = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
 
-    private readonly SqliteConnection _conexao = new("Data Source=:memory:");
+    // arquivo próprio por teste: cada requisição abre a sua conexão, como em produção
+    // (uma SqliteConnection compartilhada não suporta requisições simultâneas)
+    private readonly string _arquivo = Path.Combine(Path.GetTempPath(), $"clinica-teste-{Guid.NewGuid():N}.db");
 
     public FakeTimeProvider Relogio { get; } = new(Inicio);
-
-    public ApiFactory() => _conexao.Open();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -30,7 +29,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<DbContextOptions<ClinicaDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<ClinicaDbContext>>();
-            services.AddDbContext<ClinicaDbContext>(o => o.UseSqlite(_conexao));
+            services.AddDbContext<ClinicaDbContext>(o => o.UseSqlite($"Data Source={_arquivo};Pooling=False"));
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(Relogio);
         });
@@ -39,7 +38,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        if (disposing)
-            _conexao.Dispose();
+        foreach (var sufixo in new[] { "", "-wal", "-shm" })
+            File.Delete(_arquivo + sufixo);
     }
 }

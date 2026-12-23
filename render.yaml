@@ -11,3 +11,9 @@ services:
       # origem do site Blazor no GitHub Pages, para o navegador poder chamar a API
       - key: Cors__Origens__0
         value: https://anagreghi.github.io
+      # senha da equipe no painel: o Render pede o valor ao criar o serviço
+      - key: Painel__Senha
+        sync: false
+      # o Render fica atrás do Cloudflare, que informa aqui o IP do visitante (limite por IP)
+      - key: Proxy__HeaderIp
+        value: CF-Connecting-IP

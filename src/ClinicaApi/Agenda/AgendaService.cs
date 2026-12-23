@@ -144,6 +144,23 @@ public sealed class AgendaService(ClinicaDbContext db, TimeProvider relogio, IOp
         return new ResultadoCancelamento.Cancelado(agendamento);
     }
 
+    /// <summary>Cancelamento feito pela equipe: não exige código nem prazo. Repetir a chamada não muda nada.</summary>
+    public async Task<Agendamento?> CancelarPelaClinicaAsync(string protocolo, CancellationToken ct)
+    {
+        var agendamento = await db.Agendamentos
+            .Include(a => a.Servico)
+            .Include(a => a.Profissional)
+            .FirstOrDefaultAsync(a => a.Protocolo == protocolo.ToUpperInvariant(), ct);
+
+        if (agendamento is { Status: StatusAgendamento.Confirmado })
+        {
+            agendamento.Status = StatusAgendamento.Cancelado;
+            agendamento.CanceladoEmUtc = relogio.GetUtcNow().UtcDateTime;
+            await db.SaveChangesAsync(ct);
+        }
+        return agendamento;
+    }
+
     public DateTime PodeCancelarAte(Agendamento agendamento) =>
         agendamento.Inicio.AddHours(-_regras.PrazoCancelamentoHoras);
 

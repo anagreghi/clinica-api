@@ -20,6 +20,19 @@ Documentação interativa (OpenAPI + Scalar) em `/docs`.
 
 Exemplos prontos para executar em [`ClinicaApi.http`](ClinicaApi.http).
 
+## Painel da clínica
+
+A equipe vê a agenda completa em `/painel` no site, usando estas rotas:
+
+| Método | Rota | O que faz |
+| --- | --- | --- |
+| `POST` | `/api/painel/login` | Troca a senha da equipe por um token de 8 horas |
+| `GET` | `/api/painel/agendamentos?de=&ate=&profissionalId=` | Sessões do período, com os dados do paciente |
+| `POST` | `/api/painel/agendamentos/{protocolo}/cancelar` | Cancela pela clínica, sem prazo mínimo |
+
+A senha vem de `Painel:Senha` (no Render, variável `Painel__Senha`). Sem ela, o painel fica desligado.
+No desenvolvimento: `dotnet user-secrets` ou a variável de ambiente `Painel__Senha`.
+
 ## Regras de negócio
 
 - Horários gerados pelo **expediente** de cada profissional, pela **duração** do serviço e por um
