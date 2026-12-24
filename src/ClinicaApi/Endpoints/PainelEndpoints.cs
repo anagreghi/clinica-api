@@ -3,6 +3,7 @@ using ClinicaApi.Contratos;
 using ClinicaApi.Dados;
 using ClinicaApi.Dominio;
 using ClinicaApi.Painel;
+using ClinicaApi.Protecao;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -56,10 +57,19 @@ public static class PainelEndpoints
 
     private static UsuarioPainel UsuarioDe(HttpContext http) => (UsuarioPainel)http.Items[typeof(UsuarioPainel)]!;
 
-    private static Results<Ok<LoginResponse>, ProblemHttpResult> Entrar(LoginRequest pedido, AcessoPainel acesso) =>
-        acesso.Entrar(pedido.Usuario, pedido.Senha) is var (token, expira, usuario)
+    private static Results<Ok<LoginResponse>, ProblemHttpResult> Entrar(
+        LoginRequest pedido, AcessoPainel acesso, ProtecaoLogin protecao, Visitante visitante, HttpContext http)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        var (bloqueado, login) = protecao.Tentar(pedido.Usuario, visitante.Chave(http),
+            () => acesso.Entrar(pedido.Usuario, pedido.Senha));
+        if (bloqueado)
+            return TypedResults.Problem("Muitas tentativas. Aguarde alguns minutos.", statusCode: StatusCodes.Status429TooManyRequests);
+
+        return login is var (token, expira, usuario)
             ? TypedResults.Ok(new LoginResponse(token, expira, usuario.ProfissionalId))
             : TypedResults.Problem("Usuário ou senha incorretos.", statusCode: StatusCodes.Status401Unauthorized);
+    }
 
     private static async Task<Ok<List<AgendamentoPainelResponse>>> Listar(
         DateOnly? de, DateOnly? ate, string? profissionalId,
@@ -75,7 +85,7 @@ public static class PainelEndpoints
             .Where(a => a.Inicio >= inicio)
             .Where(a => somenteDe == null || a.ProfissionalId == somenteDe)
             .Where(a => profissionalId == null || a.ProfissionalId == profissionalId);
-        if (ate is { } ultimo)
+        if (ate is { } ultimo && ultimo < DateOnly.MaxValue)
         {
             var fim = ultimo.AddDays(1).ToDateTime(TimeOnly.MinValue);
             consulta = consulta.Where(a => a.Inicio < fim);

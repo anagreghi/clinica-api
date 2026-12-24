@@ -26,4 +26,8 @@ public sealed class AgendaOptions
     /// <summary>Limite de novos agendamentos por IP a cada minuto.</summary>
     [Range(1, 10_000)]
     public int AgendamentosPorMinuto { get; set; } = 5;
+
+    /// <summary>Limite de sessões marcadas pelo mesmo visitante (IP) em 24 horas.</summary>
+    [Range(1, 10_000)]
+    public int AgendamentosPorDia { get; set; } = 5;
 }
