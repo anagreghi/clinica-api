@@ -25,6 +25,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("Agenda:AgendamentosPorMinuto", "1000");
+        builder.UseSetting("Agenda:AgendamentosPorDia", "1000");
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<ClinicaDbContext>>();

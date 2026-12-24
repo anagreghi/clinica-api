@@ -64,6 +64,7 @@ Sem chave ou remetente, o aviso fica desligado.
 - **Feriados nacionais** fixos e móveis (Carnaval, Sexta-feira Santa e Corpus Christi, calculados pela Páscoa)
 - Antecedência mínima de 12 h, agenda aberta por 21 dias e cancelamento até 24 h antes
   (configurável em `appsettings.json`, validado na inicialização)
+- Até 5 sessões marcadas por visitante a cada 24 h (`Agenda:AgendamentosPorDia`)
 - Serviços somente presenciais recusam a modalidade online
 - Todos os horários estão no fuso da clínica (`America/Sao_Paulo`), não no fuso do servidor
 
@@ -79,12 +80,15 @@ Sem chave ou remetente, o aviso fica desligado.
   (404), para não revelar quais protocolos existem.
 - Erros no padrão **Problem Details (RFC 9457)**: 400 com erros por campo, 404, 409 (horário ocupado),
   422 (cancelamento fora do prazo)
-- **Rate limiting** em novos agendamentos, **CORS** restrito ao site e `TimeProvider` injetado (os testes
+- **Limites de uso**: novos agendamentos por minuto e por dia para cada visitante, e senhas erradas do painel
+  por usuário, somando todos os endereços. Quem já entrou da mesma rede não é bloqueado, para que ninguém consiga
+  trancar a equipe do lado de fora. As contagens ficam na memória e zeram quando o serviço reinicia.
+- **CORS** restrito ao site e `TimeProvider` injetado (os testes
   controlam o relógio)
 
 ## Testes
 
-58 testes com xUnit: regras unitárias e **testes de integração** com `WebApplicationFactory`, que
+70 testes com xUnit: regras unitárias e **testes de integração** com `WebApplicationFactory`, que
 sobem a API em memória com um banco SQLite isolado e relógio fixo (`FakeTimeProvider`).
 
 ```bash

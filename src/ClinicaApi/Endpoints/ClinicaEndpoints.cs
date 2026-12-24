@@ -2,6 +2,7 @@ using ClinicaApi.Agenda;
 using ClinicaApi.Contratos;
 using ClinicaApi.Dados;
 using ClinicaApi.Notificacoes;
+using ClinicaApi.Protecao;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -36,6 +37,7 @@ public static class ClinicaEndpoints
 
         agendamentos.MapPost("/", Criar)
             .RequireRateLimiting(LimiteAgendamento)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .WithSummary("Agenda uma sessão")
             .WithDescription("Devolve o protocolo e um código de acesso, exibido só nesta resposta, " +
                              $"que deve ser enviado no header `{CodigoAcesso.Header}` para consultar ou cancelar.");
@@ -85,10 +87,30 @@ public static class ClinicaEndpoints
         return TypedResults.Ok(new DisponibilidadeResponse(servico.Id, servico.DuracaoMinutos, dias));
     }
 
-    private static async Task<Results<CreatedAtRoute<AgendamentoCriadoResponse>, ValidationProblem, Conflict<ProblemDetails>>> Criar(
-        NovoAgendamentoRequest pedido, AgendaService agenda, FilaDeAvisos avisos, ILogger<FilaDeAvisos> log, CancellationToken ct)
+    private static async Task<Results<CreatedAtRoute<AgendamentoCriadoResponse>, ValidationProblem, Conflict<ProblemDetails>, ProblemHttpResult>> Criar(
+        NovoAgendamentoRequest pedido, AgendaService agenda, LimiteDeReservas limite, Visitante visitante,
+        FilaDeAvisos avisos, ILogger<FilaDeAvisos> log, HttpContext http, CancellationToken ct)
     {
-        switch (await agenda.CriarAsync(pedido, ct))
+        http.Response.Headers.CacheControl = "no-store"; // dados pessoais e código de acesso
+
+        var quem = visitante.Chave(http);
+        if (limite.Registrar(quem) is not { } uso)
+            return TypedResults.Problem(
+                "Você atingiu o limite de agendamentos por dia. Tente amanhã ou fale com a clínica.",
+                statusCode: StatusCodes.Status429TooManyRequests);
+
+        ResultadoCriacao? resultado = null;
+        try
+        {
+            resultado = await agenda.CriarAsync(pedido, ct);
+        }
+        finally
+        {
+            if (resultado is not ResultadoCriacao.Criado)
+                limite.Devolver(quem, uso);
+        }
+
+        switch (resultado)
         {
             case ResultadoCriacao.Criado(var agendamento, var codigo):
                 if (!avisos.Enfileirar(agendamento))
@@ -113,8 +135,9 @@ public static class ClinicaEndpoints
 
     private static async Task<Results<Ok<AgendamentoResponse>, NotFound<ProblemDetails>>> Consultar(
         string protocolo, [FromHeader(Name = CodigoAcesso.Header)] string? codigo,
-        AgendaService agenda, CancellationToken ct)
+        AgendaService agenda, HttpContext http, CancellationToken ct)
     {
+        http.Response.Headers.CacheControl = "no-store";
         var agendamento = await agenda.BuscarAsync(protocolo, codigo, ct);
         return agendamento is null
             ? NaoEncontrado("Agendamento não encontrado ou código de acesso incorreto.")
@@ -123,8 +146,9 @@ public static class ClinicaEndpoints
 
     private static async Task<Results<Ok<AgendamentoResponse>, NotFound<ProblemDetails>, UnprocessableEntity<ProblemDetails>>> Cancelar(
         string protocolo, [FromHeader(Name = CodigoAcesso.Header)] string? codigo,
-        AgendaService agenda, CancellationToken ct)
+        AgendaService agenda, HttpContext http, CancellationToken ct)
     {
+        http.Response.Headers.CacheControl = "no-store";
         return await agenda.CancelarAsync(protocolo, codigo, ct) switch
         {
             ResultadoCancelamento.Cancelado(var a) => TypedResults.Ok(a.ParaResposta(agenda.PodeCancelarAte(a))),

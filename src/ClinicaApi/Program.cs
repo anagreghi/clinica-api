@@ -5,6 +5,7 @@ using ClinicaApi.Dados;
 using ClinicaApi.Endpoints;
 using ClinicaApi.Notificacoes;
 using ClinicaApi.Painel;
+using ClinicaApi.Protecao;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 
@@ -21,6 +22,9 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<AgendaService>();
 builder.Services.AddDataProtection();
 builder.Services.AddSingleton<AcessoPainel>();
+builder.Services.AddSingleton<Visitante>();
+builder.Services.AddSingleton<LimiteDeReservas>();
+builder.Services.AddSingleton<ProtecaoLogin>();
 
 builder.Services.Configure<NotificacaoOptions>(builder.Configuration.GetSection("Notificacao"));
 builder.Services.AddHttpClient(EnvioDeAvisos.Cliente, c => c.Timeout = TimeSpan.FromSeconds(15));
@@ -30,7 +34,8 @@ builder.Services.AddHostedService<EnvioDeAvisos>();
 builder.Services.AddValidation();
 builder.Services.AddProblemDetails();
 builder.Services.ConfigureHttpJsonOptions(o =>
-    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    // só os nomes: um número fora da lista passaria pelas regras de negócio
+    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
 
 builder.Services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
 {
@@ -57,12 +62,7 @@ builder.Services.AddRateLimiter(o =>
         IpDoVisitante(ctx),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
 
-    // atrás de um proxy todos chegam com o IP dele; Proxy:HeaderIp diz em que header vem o IP do visitante.
-    // Só configure um header que o próprio proxy sobrescreva, senão o visitante pode forjá-lo.
-    string IpDoVisitante(HttpContext ctx) =>
-        builder.Configuration["Proxy:HeaderIp"] is { Length: > 0 } header && ctx.Request.Headers[header].FirstOrDefault() is { Length: > 0 } ip
-            ? ip
-            : ctx.Connection.RemoteIpAddress?.ToString() ?? "desconhecido";
+    static string IpDoVisitante(HttpContext ctx) => ctx.RequestServices.GetRequiredService<Visitante>().Chave(ctx);
 });
 
 var origens = builder.Configuration.GetSection("Cors:Origens").Get<string[]>() ?? [];
