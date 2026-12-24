@@ -1,5 +1,6 @@
 using ClinicaApi.Contratos;
 using ClinicaApi.Painel;
+using ClinicaApi.Protecao;
 using ClinicaApi.Seguranca;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -94,7 +95,7 @@ public static class AcessoPainelEndpoints
                 await registro.RegistrarAsync(TiposDeEvento.EntradaFalhou, quem, "senha bloqueada", ct);
                 if (conferencia.BloqueouAgora)
                     await registro.RegistrarAsync(TiposDeEvento.AcessoBloqueado, quem,
-                        $"{TentativasDeSenha.FalhasParaBloquear} senhas erradas em 15 min", ct);
+                        $"{ProtecaoLogin.MaximoDeErros} senhas erradas em 15 min", ct);
                 return TypedResults.Problem(Bloqueado, statusCode: StatusCodes.Status429TooManyRequests);
         }
 
@@ -135,7 +136,7 @@ public static class AcessoPainelEndpoints
                 await registro.RegistrarAsync(TiposDeEvento.ReautenticacaoFalhou, usuario, "senha bloqueada", ct);
                 if (conferencia.BloqueouAgora)
                     await registro.RegistrarAsync(TiposDeEvento.AcessoBloqueado, usuario,
-                        $"{TentativasDeSenha.FalhasParaBloquear} senhas erradas em 15 min", ct);
+                        $"{ProtecaoLogin.MaximoDeErros} senhas erradas em 15 min", ct);
                 return TypedResults.Problem(Bloqueado, statusCode: StatusCodes.Status429TooManyRequests);
         }
 

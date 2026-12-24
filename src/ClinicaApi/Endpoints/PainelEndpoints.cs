@@ -64,8 +64,6 @@ public static class PainelEndpoints
         DateOnly? de, DateOnly? ate, string? profissionalId,
         ClinicaDbContext db, AgendaService agenda, HttpContext http, CancellationToken ct)
     {
-        http.Response.Headers.CacheControl = "no-store"; // dados pessoais
-
         var somenteDe = UsuarioDe(http).ProfissionalId;
         var inicio = (de ?? DateOnly.FromDateTime(agenda.AgoraLocal)).ToDateTime(TimeOnly.MinValue);
         var consulta = db.Agendamentos.AsNoTracking()
@@ -74,7 +72,7 @@ public static class PainelEndpoints
             .Where(a => a.Inicio >= inicio)
             .Where(a => somenteDe == null || a.ProfissionalId == somenteDe)
             .Where(a => profissionalId == null || a.ProfissionalId == profissionalId);
-        if (ate is { } ultimo)
+        if (ate is { } ultimo && ultimo < DateOnly.MaxValue)
         {
             var fim = ultimo.AddDays(1).ToDateTime(TimeOnly.MinValue);
             consulta = consulta.Where(a => a.Inicio < fim);
@@ -87,7 +85,6 @@ public static class PainelEndpoints
     private static async Task<Ok<List<BloqueioResponse>>> ListarBloqueios(
         ClinicaDbContext db, AgendaService agenda, HttpContext http, CancellationToken ct)
     {
-        http.Response.Headers.CacheControl = "no-store";
         var somenteDe = UsuarioDe(http).ProfissionalId;
         var hoje = DateOnly.FromDateTime(agenda.AgoraLocal);
         var bloqueios = await db.Bloqueios.AsNoTracking()

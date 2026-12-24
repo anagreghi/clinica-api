@@ -90,8 +90,10 @@ NIST SP 800-63B-4 e LGPD).
   continua valendo e fica um aviso no log; se aparecer em vazamento, é desligada.
 - Na memória, a senha fica só como hash **Argon2id** (19 MiB, 2 passagens), comparado em tempo constante.
 - **Bloqueio por usuário**: 10 senhas erradas em 15 minutos bloqueiam a entrada com senha desse usuário por
-  15 minutos (429). A passkey continua entrando. Usuário inexistente recebe exatamente as mesmas respostas.
-  Continua valendo o limite por IP: 5 tentativas por minuto.
+  15 minutos (429). A passkey continua entrando, e é ela a saída para quem foi trancado do lado de fora (não há
+  exceção por rede conhecida). Usuário inexistente recebe exatamente as mesmas respostas. Cada tentativa é contada
+  antes de a senha ser conferida, então tentativas simultâneas não passam do limite, e a senha certa não apaga os
+  erros anteriores. Continua valendo o limite por IP: 5 tentativas por minuto.
 - SMS não é usado em nenhuma etapa.
 
 **2. Acesso mínimo**
@@ -137,8 +139,8 @@ NIST SP 800-63B-4 e LGPD).
 - Cabeçalhos em todas as respostas: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Permissions-Policy` com tudo desligado e
   `Cross-Origin-Opener-Policy: same-origin`.
-- Nas rotas `/api`: `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`; nas do painel,
-  `Cache-Control: no-store`.
+- Nas rotas `/api`: `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`; nas do painel e nas de
+  agendamento (dados do paciente e código de acesso), `Cache-Control: no-store`.
 - Na documentação (`/docs`): CSP própria, sem `'unsafe-inline'` em script. O único script inline da página (a
   configuração do Scalar) é liberado pelo **hash SHA-256 calculado sobre o HTML servido**; as fontes padrão do
   Scalar estão desligadas, então nada é buscado fora da API. Estilo inline é liberado só nessa página, porque o
@@ -178,7 +180,8 @@ No Render: **Environment** do serviço (os nomes já estão no `render.yaml`; os
 - **TLS** é controlado pelo Render (API) e pelo GitHub Pages (site): versões de protocolo e certificados não estão
   sob controle deste código.
 - **Sem pentest nem DAST**: a cobertura vem dos testes automatizados e da análise estática (CodeQL).
-- O IP usado nos limites vem do header do proxy (`Proxy__HeaderIp`); confiar nele só faz sentido atrás do proxy.
+- O IP usado nos limites e no registro vem do header do proxy (`Proxy__HeaderIp`); confiar nele só faz sentido atrás
+  do proxy. Valor que não seja um IP válido é ignorado, e em IPv6 os limites contam a rede /64 inteira.
 
 ## Regras de negócio
 
@@ -188,6 +191,7 @@ No Render: **Environment** do serviço (os nomes já estão no `render.yaml`; os
 - **Feriados nacionais** fixos e móveis (Carnaval, Sexta-feira Santa e Corpus Christi, calculados pela Páscoa)
 - Antecedência mínima de 12 h, agenda aberta por 21 dias e cancelamento até 24 h antes
   (configurável em `appsettings.json`, validado na inicialização)
+- Até 5 sessões marcadas por visitante a cada 24 h (`Agenda:AgendamentosPorDia`)
 - Serviços somente presenciais recusam a modalidade online
 - Todos os horários estão no fuso da clínica (`America/Sao_Paulo`), não no fuso do servidor
 
@@ -203,19 +207,22 @@ No Render: **Environment** do serviço (os nomes já estão no `render.yaml`; os
   (404), para não revelar quais protocolos existem.
 - Erros no padrão **Problem Details (RFC 9457)**: 400 com erros por campo, 404, 409 (horário ocupado),
   422 (cancelamento fora do prazo)
-- **Rate limiting** em novos agendamentos e no login, **CORS** restrito ao site e `TimeProvider` injetado
-  (os testes controlam o relógio, inclusive os prazos da sessão)
+- **Limites de uso**: novos agendamentos por minuto e por dia para cada visitante (IP, ou a rede /64 em IPv6),
+  login e desafios de passkey por IP, e senhas erradas do painel por usuário, somando todos os endereços (veja
+  Segurança). As contagens ficam na memória e zeram quando o serviço reinicia.
+- **CORS** restrito ao site e `TimeProvider` injetado (os testes controlam o relógio, inclusive os prazos da sessão)
 
 ## Testes
 
-131 testes com xUnit: regras unitárias e **testes de integração** com `WebApplicationFactory`, que
+144 testes com xUnit: regras unitárias e **testes de integração** com `WebApplicationFactory`, que
 sobem a API em memória com um banco SQLite isolado e relógio fixo (`FakeTimeProvider`). Os de segurança cobrem
 sessão (15 minutos parado, 12 horas, sair e sair de todos), senha curta e vazada desligadas (com o Have I Been
 Pwned simulado: os testes não saem para a internet), bloqueio por usuário com a mesma resposta para quem não
 existe, reautenticação nas rotas sensíveis, passkeys com um **autenticador de software** (chave P-256 gerada no
 teste, `authenticatorData`, `clientDataJSON` e atestado `none` montados à mão) e as recusas (origem e RP ID
 errados, desafio reusado ou vencido, sem verificação do usuário), cabeçalhos e CSP, a corrente do registro e a
-detecção de adulteração, e a permissão por profissional. As senhas dos testes são geradas a cada execução.
+detecção de adulteração, a permissão por profissional e os limites de uso (por dia, por usuário, tentativas
+simultâneas, rede /64 em IPv6). As senhas dos testes são geradas a cada execução.
 
 ```bash
 dotnet test

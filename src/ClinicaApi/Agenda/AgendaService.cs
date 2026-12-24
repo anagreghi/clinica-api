@@ -18,6 +18,9 @@ public sealed class AgendaService(ClinicaDbContext db, TimeProvider relogio, IOp
 
     public DateTime AgoraLocal => TimeZoneInfo.ConvertTime(relogio.GetUtcNow(), _fuso).DateTime;
     private DateOnly Hoje => DateOnly.FromDateTime(AgoraLocal);
+    private bool AgendaAberta(DateOnly data) => data >= Hoje && data <= Hoje.AddDays(_regras.DiasAFrente);
+    private static ResultadoCriacao HorarioIndisponivel => new ResultadoCriacao.Indisponivel(
+        "Esse horário não está disponível. Consulte GET /api/disponibilidade para ver os horários livres.");
     private TimeSpan Intervalo => TimeSpan.FromMinutes(_regras.IntervaloMinutos);
 
     public async Task<IReadOnlyList<HorariosDoDia>> DisponibilidadeAsync(
@@ -29,6 +32,9 @@ public sealed class AgendaService(ClinicaDbContext db, TimeProvider relogio, IOp
             .Where(p => profissionalId == null || p.Id == profissionalId)
             .OrderBy(p => p.Nome)
             .ToListAsync(ct);
+
+        if (somenteData is { } pedida && !AgendaAberta(pedida))
+            return [];
 
         var inicio = somenteData ?? Hoje;
         var fim = somenteData ?? Hoje.AddDays(_regras.DiasAFrente);
@@ -72,6 +78,9 @@ public sealed class AgendaService(ClinicaDbContext db, TimeProvider relogio, IOp
         var inicio = pedido.Inicio!.Value;
         var data = DateOnly.FromDateTime(inicio);
 
+        if (!AgendaAberta(data))
+            return HorarioIndisponivel;
+
         await Trava.WaitAsync(ct);
         try
         {
@@ -80,8 +89,7 @@ public sealed class AgendaService(ClinicaDbContext db, TimeProvider relogio, IOp
             var livres = GerarHorarios(servico!, profissional, data,
                 ocupados.GetValueOrDefault(profissional.Id, []), bloqueios[profissional.Id]);
             if (!livres.Contains(TimeOnly.FromDateTime(inicio)) || inicio.Second != 0 || inicio.Millisecond != 0)
-                return new ResultadoCriacao.Indisponivel(
-                    "Esse horário não está disponível. Consulte GET /api/disponibilidade para ver os horários livres.");
+                return HorarioIndisponivel;
 
             var codigo = CodigoAcesso.Gerar();
             var agendamento = new Agendamento
@@ -201,7 +209,7 @@ public sealed class AgendaService(ClinicaDbContext db, TimeProvider relogio, IOp
         Servico servico, Profissional profissional, DateOnly data, IReadOnlyList<(DateTime Inicio, DateTime Fim)> ocupados,
         IEnumerable<Bloqueio> bloqueios)
     {
-        if (data < Hoje || data > Hoje.AddDays(_regras.DiasAFrente) || Feriados.EhFeriado(data))
+        if (!AgendaAberta(data) || Feriados.EhFeriado(data))
             return [];
 
         var limite = AgoraLocal.AddHours(_regras.AntecedenciaMinimaHoras);

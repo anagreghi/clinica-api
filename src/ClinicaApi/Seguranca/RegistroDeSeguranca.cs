@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using ClinicaApi.Dados;
 using ClinicaApi.Dominio;
+using ClinicaApi.Protecao;
 using Microsoft.EntityFrameworkCore;
 
 namespace ClinicaApi.Seguranca;
@@ -40,7 +41,8 @@ public sealed class TravaDoRegistro
 /// Registro de eventos de segurança, só-inclusão e encadeado por hash: cada registro guarda o SHA-256 do anterior
 /// mais o próprio conteúdo. No banco, gatilhos recusam UPDATE e DELETE nesta tabela.
 /// </summary>
-public sealed class RegistroDeSeguranca(ClinicaDbContext db, TimeProvider relogio, IHttpContextAccessor contexto, TravaDoRegistro trava)
+public sealed class RegistroDeSeguranca(
+    ClinicaDbContext db, TimeProvider relogio, IHttpContextAccessor contexto, Visitante visitante, TravaDoRegistro trava)
 {
     public const string HashInicial = "0000000000000000000000000000000000000000000000000000000000000000";
 
@@ -48,7 +50,7 @@ public sealed class RegistroDeSeguranca(ClinicaDbContext db, TimeProvider relogi
     /// <param name="detalhe">Nunca senha, token, nem nome, telefone ou e-mail de paciente.</param>
     public async Task RegistrarAsync(string tipo, string? usuario, string? detalhe = null, CancellationToken ct = default)
     {
-        var ip = contexto.HttpContext is { } http ? Visitante.Ip(http) : null;
+        var ip = contexto.HttpContext is { } http ? visitante.Ip(http)?.ToString() : null;
         await trava.Fila.WaitAsync(ct);
         try
         {

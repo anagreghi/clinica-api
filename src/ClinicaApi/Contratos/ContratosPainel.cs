@@ -36,12 +36,16 @@ public sealed class NovoBloqueioRequest : IValidatableObject
     public TimeOnly? HoraInicio { get; set; }
     public TimeOnly? HoraFim { get; set; }
 
+    private const int AnoMaximo = 2200;
+
     public IEnumerable<ValidationResult> Validate(ValidationContext contexto)
     {
         if (Ate < De)
             yield return new("A data final não pode ser antes da inicial.", [nameof(Ate)]);
         else if (De is { } de && Ate is { } ate && ate.DayNumber - de.DayNumber > 366)
             yield return new("O período pode ter no máximo um ano.", [nameof(Ate)]);
+        if (Ate?.Year > AnoMaximo)
+            yield return new("Informe uma data final válida.", [nameof(Ate)]);
         if (HoraInicio is null != HoraFim is null)
             yield return new("Informe as duas horas, ou nenhuma para o dia inteiro.", [nameof(HoraFim)]);
         else if (HoraFim <= HoraInicio)

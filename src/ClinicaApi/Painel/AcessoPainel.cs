@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using ClinicaApi.Contratos;
+using ClinicaApi.Protecao;
 using ClinicaApi.Seguranca;
 
 namespace ClinicaApi.Painel;
@@ -9,8 +10,6 @@ public sealed record UsuarioPainel(string Usuario, string? ProfissionalId)
 {
     public bool Administrador => ProfissionalId is null;
 }
-
-public enum ResultadoDaSenha { Ok, Incorreta, Bloqueada }
 
 /// <param name="Usuario">Preenchido sempre que o usuário existe, mesmo com a senha errada (só para o registro).</param>
 /// <param name="BloqueouAgora">Esta tentativa foi a que bloqueou o usuário.</param>
@@ -22,7 +21,7 @@ public sealed record ConferenciaDeSenha(ResultadoDaSenha Resultado, UsuarioPaine
 /// Quem não tem senha configurada não entra; quem tem senha curta, longa demais ou vazada não entra com senha, mas
 /// continua existindo para entrar com uma passkey já cadastrada.
 /// </summary>
-public sealed class AcessoPainel(IConfiguration configuracao, TentativasDeSenha tentativas, ILogger<AcessoPainel> log)
+public sealed class AcessoPainel(IConfiguration configuracao, ProtecaoLogin protecao, ILogger<AcessoPainel> log)
 {
     public const string Administracao = "adm";
 
@@ -82,26 +81,17 @@ public sealed class AcessoPainel(IConfiguration configuracao, TentativasDeSenha 
         Identificar(usuario) is { } quem && _senhas.ContainsKey(quem.Usuario) ? quem : null;
 
     /// <summary>
-    /// Confere a senha. Depois de <see cref="TentativasDeSenha.FalhasParaBloquear"/> erros em 15 minutos, a entrada com
+    /// Confere a senha. Depois de <see cref="ProtecaoLogin.MaximoDeErros"/> erros em 15 minutos, a entrada com
     /// senha do usuário fica bloqueada; usuário inexistente recebe exatamente as mesmas respostas.
     /// </summary>
     public ConferenciaDeSenha Conferir(string? usuario, string senha)
     {
         var chave = Identificar(usuario)?.Usuario ?? "";
         var existente = Buscar(chave);
-        if (tentativas.EstaBloqueado(chave))
-            return new(ResultadoDaSenha.Bloqueada, existente);
-
         var hash = existente is null ? null : _senhas[chave];
-        var confere = HashDeSenha.Confere(senha, hash ?? HashDeDespiste.Value) && hash is not null;
-        if (!confere)
-        {
-            var bloqueou = tentativas.RegistrarFalha(chave);
-            return new(bloqueou ? ResultadoDaSenha.Bloqueada : ResultadoDaSenha.Incorreta, existente, bloqueou);
-        }
-
-        tentativas.Limpar(chave);
-        return new(ResultadoDaSenha.Ok, existente);
+        var (resultado, bloqueouAgora) = protecao.Tentar(chave,
+            () => HashDeSenha.Confere(senha, hash ?? HashDeDespiste.Value) && hash is not null);
+        return new(resultado, existente, bloqueouAgora);
     }
 
     private string? Senha(string chave) => configuracao[chave] is { Length: > 0 } senha && !string.IsNullOrWhiteSpace(senha) ? senha : null;

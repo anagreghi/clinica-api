@@ -1,5 +1,5 @@
 using System.Net;
-using ClinicaApi.Painel;
+using ClinicaApi.Protecao;
 using Microsoft.AspNetCore.Hosting;
 
 namespace ClinicaApi.Tests;
@@ -33,7 +33,7 @@ public sealed class BloqueioDeAcessoTests : IDisposable
     {
         using var http = _equipe.NovoAparelho();
 
-        var respostas = await ErrarAsync(http, "marina", TentativasDeSenha.FalhasParaBloquear);
+        var respostas = await ErrarAsync(http, "marina", ProtecaoLogin.MaximoDeErros);
         Assert.All(respostas[..^1], r => Assert.StartsWith("401|", r));
         Assert.StartsWith("429|", respostas[^1]);
 
@@ -42,7 +42,7 @@ public sealed class BloqueioDeAcessoTests : IDisposable
         // outro usuário, do mesmo IP, continua entrando
         Assert.Equal(HttpStatusCode.OK, (await http.LoginAsync("rafael", _equipe.Senhas["rafael"])).StatusCode);
 
-        _equipe.Api.Relogio.Advance(TentativasDeSenha.TempoDeBloqueio);
+        _equipe.Api.Relogio.Advance(ProtecaoLogin.TempoDeBloqueio);
         Assert.Equal(HttpStatusCode.OK, (await http.LoginAsync("marina", _equipe.Senhas["marina"])).StatusCode);
     }
 
@@ -51,8 +51,8 @@ public sealed class BloqueioDeAcessoTests : IDisposable
     {
         using var http = _equipe.NovoAparelho();
 
-        var existente = await ErrarAsync(http, "marina", TentativasDeSenha.FalhasParaBloquear + 1);
-        var inexistente = await ErrarAsync(http, "ninguem", TentativasDeSenha.FalhasParaBloquear + 1);
+        var existente = await ErrarAsync(http, "marina", ProtecaoLogin.MaximoDeErros + 1);
+        var inexistente = await ErrarAsync(http, "ninguem", ProtecaoLogin.MaximoDeErros + 1);
 
         Assert.Equal(existente, inexistente);
         Assert.StartsWith("429|", inexistente[^1]);
@@ -62,20 +62,34 @@ public sealed class BloqueioDeAcessoTests : IDisposable
     public async Task So_contam_os_erros_dos_ultimos_15_minutos()
     {
         using var http = _equipe.NovoAparelho();
-        await ErrarAsync(http, "marina", TentativasDeSenha.FalhasParaBloquear - 1);
-        _equipe.Api.Relogio.Advance(TentativasDeSenha.Janela);
+        await ErrarAsync(http, "marina", ProtecaoLogin.MaximoDeErros - 1);
+        _equipe.Api.Relogio.Advance(ProtecaoLogin.Janela);
 
         Assert.StartsWith("401|", Assert.Single(await ErrarAsync(http, "marina", 1)));
         Assert.Equal(HttpStatusCode.OK, (await http.LoginAsync("marina", _equipe.Senhas["marina"])).StatusCode);
     }
 
     [Fact]
-    public async Task Senha_certa_zera_a_contagem()
+    public async Task Senha_certa_nao_apaga_os_erros_anteriores()
+    {
+        // senão quem tenta adivinhar ganharia a contagem de volta toda vez que a dona da conta entrasse
+        using var http = _equipe.NovoAparelho();
+        await ErrarAsync(http, "marina", ProtecaoLogin.MaximoDeErros - 1);
+        Assert.Equal(HttpStatusCode.OK, (await http.LoginAsync("marina", _equipe.Senhas["marina"])).StatusCode);
+        Assert.StartsWith("429|", Assert.Single(await ErrarAsync(http, "marina", 1)));
+    }
+
+    [Fact]
+    public async Task Tentativas_simultaneas_nao_passam_do_limite()
     {
         using var http = _equipe.NovoAparelho();
-        await ErrarAsync(http, "marina", TentativasDeSenha.FalhasParaBloquear - 1);
-        Assert.Equal(HttpStatusCode.OK, (await http.LoginAsync("marina", _equipe.Senhas["marina"])).StatusCode);
-        Assert.All(await ErrarAsync(http, "marina", TentativasDeSenha.FalhasParaBloquear - 1), r => Assert.StartsWith("401|", r));
+        var respostas = await Task.WhenAll(Enumerable.Range(0, 3 * ProtecaoLogin.MaximoDeErros)
+            .Select(_ => http.LoginAsync("marina", Errada())));
+
+        // cada tentativa é contada antes de a senha ser conferida: no máximo 9 chegam a ser avaliadas como erro
+        Assert.InRange(respostas.Count(r => r.StatusCode == HttpStatusCode.Unauthorized), 0, ProtecaoLogin.MaximoDeErros - 1);
+        Assert.All(respostas, r => Assert.Contains(r.StatusCode, new[] { HttpStatusCode.Unauthorized, HttpStatusCode.TooManyRequests }));
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await http.LoginAsync("marina", _equipe.Senhas["marina"])).StatusCode);
     }
 
     [Fact]
@@ -83,7 +97,7 @@ public sealed class BloqueioDeAcessoTests : IDisposable
     {
         using var http = _equipe.NovoAparelho();
         await http.EntrarAsync(_equipe, "marina");
-        for (var i = 0; i < TentativasDeSenha.FalhasParaBloquear - 1; i++)
+        for (var i = 0; i < ProtecaoLogin.MaximoDeErros - 1; i++)
             Assert.Equal(HttpStatusCode.BadRequest, (await http.ReautenticarAsync(Errada())).StatusCode);
 
         Assert.Equal(HttpStatusCode.TooManyRequests, (await http.ReautenticarAsync(Errada())).StatusCode);

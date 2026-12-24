@@ -58,8 +58,8 @@ public static partial class CabecalhosDeSeguranca
                 headers["Permissions-Policy"] = PermissoesDoNavegador;
                 headers["Cross-Origin-Opener-Policy"] = "same-origin";
                 headers.ContentSecurityPolicy = csp;
-                // dados pessoais e tokens: nada fica guardado em cache do navegador ou de proxy
-                if (caminho.StartsWithSegments("/api/painel"))
+                // dados pessoais, tokens e códigos de acesso: nada fica guardado em cache do navegador ou de proxy
+                if (caminho.StartsWithSegments("/api/painel") || caminho.StartsWithSegments("/api/agendamentos"))
                     headers.CacheControl = "no-store";
                 return Task.CompletedTask;
             });

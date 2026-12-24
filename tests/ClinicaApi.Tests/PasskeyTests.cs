@@ -5,6 +5,7 @@ using ClinicaApi.Contratos;
 using ClinicaApi.Dados;
 using ClinicaApi.Dominio;
 using ClinicaApi.Painel;
+using ClinicaApi.Protecao;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -206,7 +207,7 @@ public sealed class PasskeyTests : IDisposable
     {
         using var marina = await MarinaComPasskeyAsync();
         using var http = _equipe.NovoAparelho();
-        for (var i = 0; i < TentativasDeSenha.FalhasParaBloquear; i++)
+        for (var i = 0; i < ProtecaoLogin.MaximoDeErros; i++)
             await http.LoginAsync("marina", Equipe.Gerar("errada"));
         Confere(HttpStatusCode.TooManyRequests, await http.LoginAsync("marina", _equipe.Senhas["marina"]));
 

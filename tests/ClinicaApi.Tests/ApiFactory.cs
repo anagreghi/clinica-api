@@ -32,6 +32,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("Agenda:AgendamentosPorMinuto", "1000");
+        builder.UseSetting("Agenda:AgendamentosPorDia", "1000");
         // o limite por IP tem teste próprio; aqui ele sairia na frente do bloqueio por usuário
         builder.UseSetting("Painel:TentativasPorMinuto", "1000");
         builder.UseSetting("Painel:DesafiosPorMinuto", "1000");

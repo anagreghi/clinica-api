@@ -5,6 +5,7 @@ using ClinicaApi.Dados;
 using ClinicaApi.Endpoints;
 using ClinicaApi.Notificacoes;
 using ClinicaApi.Painel;
+using ClinicaApi.Protecao;
 using ClinicaApi.Seguranca;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
@@ -24,7 +25,7 @@ builder.Services.AddScoped<AgendaService>();
 // acesso da equipe: sessões e tentativas só em memória; passkeys e registro de segurança no banco
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<SessoesDoPainel>();
-builder.Services.AddSingleton<TentativasDeSenha>();
+builder.Services.AddSingleton<ProtecaoLogin>();
 builder.Services.AddSingleton<AcessoPainel>();
 builder.Services.AddSingleton<DesafiosDePasskey>();
 builder.Services.AddSingleton<TravaDoRegistro>();
@@ -39,6 +40,10 @@ builder.Services.AddHttpClient<IVerificadorDeSenhaVazada, VerificadorHaveIBeenPw
     http.DefaultRequestHeaders.UserAgent.ParseAdd("acolher-api");
 });
 
+// limites de uso por visitante (rede de onde vem o pedido), só em memória
+builder.Services.AddSingleton<Visitante>();
+builder.Services.AddSingleton<LimiteDeReservas>();
+
 builder.Services.Configure<NotificacaoOptions>(builder.Configuration.GetSection("Notificacao"));
 builder.Services.AddHttpClient(EnvioDeAvisos.Cliente, c => c.Timeout = TimeSpan.FromSeconds(15));
 builder.Services.AddSingleton<FilaDeAvisos>();
@@ -47,7 +52,8 @@ builder.Services.AddHostedService<EnvioDeAvisos>();
 builder.Services.AddValidation();
 builder.Services.AddProblemDetails();
 builder.Services.ConfigureHttpJsonOptions(o =>
-    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+    // só os nomes: um número fora da lista passaria pelas regras de negócio
+    o.SerializerOptions.Converters.Add(new JsonStringEnumConverter(allowIntegerValues: false)));
 
 builder.Services.AddOpenApi(o => o.AddDocumentTransformer((doc, _, _) =>
 {
@@ -86,8 +92,7 @@ builder.Services.AddRateLimiter(o =>
             Window = TimeSpan.FromMinutes(1),
         }));
 
-    // atrás de um proxy todos chegam com o IP dele; Proxy:HeaderIp diz em que header vem o IP do visitante
-    static string IpDoVisitante(HttpContext ctx) => Visitante.Ip(ctx);
+    static string IpDoVisitante(HttpContext ctx) => ctx.RequestServices.GetRequiredService<Visitante>().Chave(ctx);
 });
 
 var origens = builder.Configuration.GetSection("Cors:Origens").Get<string[]>() ?? [];
