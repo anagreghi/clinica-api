@@ -5,19 +5,57 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+# actions travadas pelo commit (o comentário diz a versão); o Dependabot atualiza as duas coisas juntas
 jobs:
   testes:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
       - run: dotnet test ClinicaApi.slnx -c Release
+      - name: Nenhum pacote com vulnerabilidade conhecida (inclusive os indiretos)
+        run: |
+          dotnet list ClinicaApi.slnx package --vulnerable --include-transitive 2>&1 | tee vulneraveis.txt
+          if grep -q "has the following vulnerable packages" vulneraveis.txt; then
+            echo "::error::Há pacote com vulnerabilidade conhecida. Atualize antes de seguir."
+            exit 1
+          fi
+
+  segredos:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # o histórico inteiro: um segredo apagado depois continua no git
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   docker:
     runs-on: ubuntu-latest
     needs: testes
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build -t acolher-api .
+      - name: A imagem sobe e responde com os cabeçalhos de segurança
+        run: |
+          docker run -d --name api -p 8080:8080 acolher-api
+          curl --retry 20 --retry-delay 1 --retry-all-errors -fsS http://localhost:8080/health
+          curl -fsS -D - -o /dev/null http://localhost:8080/api/servicos | grep -qi "content-security-policy: default-src 'none'; frame-ancestors 'none'"
+          curl -fsS -D - -o /dev/null http://localhost:8080/docs/ | grep -qi "content-security-policy: default-src 'none'; script-src 'self' 'sha256-"
+      - if: failure()
+        run: docker logs api
+      - name: SBOM (CycloneDX) da imagem, guardado como artefato
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: acolher-api
+          format: cyclonedx-json
+          artifact-name: sbom.cdx.json
