@@ -1,5 +1,5 @@
 # ---- build ----
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 # global.json fica de fora: ele fixa a versão do SDK da máquina de desenvolvimento,
 # e a imagem oficial do SDK pode ter outra versão 10.0.x
