@@ -5,6 +5,7 @@ using ClinicaApi.Dados;
 using ClinicaApi.Endpoints;
 using ClinicaApi.Notificacoes;
 using ClinicaApi.Painel;
+using ClinicaApi.Seguranca;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 
@@ -19,8 +20,24 @@ builder.Services.AddDbContext<ClinicaDbContext>(o =>
     o.UseSqlite(builder.Configuration.GetConnectionString("Clinica")));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<AgendaService>();
-builder.Services.AddDataProtection();
+
+// acesso da equipe: sessões e tentativas só em memória; passkeys e registro de segurança no banco
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<SessoesDoPainel>();
+builder.Services.AddSingleton<TentativasDeSenha>();
 builder.Services.AddSingleton<AcessoPainel>();
+builder.Services.AddSingleton<DesafiosDePasskey>();
+builder.Services.AddSingleton<TravaDoRegistro>();
+builder.Services.AddSingleton(new ProvedorFido2(
+    builder.Configuration.GetSection("Passkeys").Get<OpcoesDePasskeys>() ?? new(), builder.Environment.IsDevelopment()));
+builder.Services.AddScoped<ServicoDePasskeys>();
+builder.Services.AddScoped<RegistroDeSeguranca>();
+builder.Services.AddHttpClient<IVerificadorDeSenhaVazada, VerificadorHaveIBeenPwned>(http =>
+{
+    http.BaseAddress = VerificadorHaveIBeenPwned.Endereco;
+    http.Timeout = VerificadorHaveIBeenPwned.Espera;
+    http.DefaultRequestHeaders.UserAgent.ParseAdd("acolher-api");
+});
 
 builder.Services.Configure<NotificacaoOptions>(builder.Configuration.GetSection("Notificacao"));
 builder.Services.AddHttpClient(EnvioDeAvisos.Cliente, c => c.Timeout = TimeSpan.FromSeconds(15));
@@ -52,17 +69,25 @@ builder.Services.AddRateLimiter(o =>
             PermitLimit = builder.Configuration.GetValue("Agenda:AgendamentosPorMinuto", 5),
             Window = TimeSpan.FromMinutes(1),
         }));
-    // dificulta adivinhar a senha da equipe
+    // dificulta adivinhar a senha da equipe; além deste limite por IP, cada usuário bloqueia depois de 10 erros
     o.AddPolicy(PainelEndpoints.LimiteLogin, ctx => RateLimitPartition.GetFixedWindowLimiter(
         IpDoVisitante(ctx),
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = builder.Configuration.GetValue("Painel:TentativasPorMinuto", 5),
+            Window = TimeSpan.FromMinutes(1),
+        }));
+    // desafios de passkey ficam guardados no servidor: o limite impede encher a memória
+    o.AddPolicy(PainelEndpoints.LimiteDesafio, ctx => RateLimitPartition.GetFixedWindowLimiter(
+        IpDoVisitante(ctx),
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = builder.Configuration.GetValue("Painel:DesafiosPorMinuto", 20),
+            Window = TimeSpan.FromMinutes(1),
+        }));
 
-    // atrás de um proxy todos chegam com o IP dele; Proxy:HeaderIp diz em que header vem o IP do visitante.
-    // Só configure um header que o próprio proxy sobrescreva, senão o visitante pode forjá-lo.
-    string IpDoVisitante(HttpContext ctx) =>
-        builder.Configuration["Proxy:HeaderIp"] is { Length: > 0 } header && ctx.Request.Headers[header].FirstOrDefault() is { Length: > 0 } ip
-            ? ip
-            : ctx.Connection.RemoteIpAddress?.ToString() ?? "desconhecido";
+    // atrás de um proxy todos chegam com o IP dele; Proxy:HeaderIp diz em que header vem o IP do visitante
+    static string IpDoVisitante(HttpContext ctx) => Visitante.Ip(ctx);
 });
 
 var origens = builder.Configuration.GetSection("Cors:Origens").Get<string[]>() ?? [];
@@ -81,8 +106,23 @@ using (var escopo = app.Services.CreateScope())
     var db = escopo.ServiceProvider.GetRequiredService<ClinicaDbContext>();
     if (db.Database.IsRelational())
         await db.Database.MigrateAsync();
+
+    // a corrente do registro de segurança precisa conferir do primeiro ao último evento
+    var verificacao = await escopo.ServiceProvider.GetRequiredService<RegistroDeSeguranca>().VerificarAsync();
+    if (!verificacao.Integro)
+        app.Logger.LogError("O registro de segurança foi alterado ou tem buraco a partir do evento {Sequencia}.", verificacao.PrimeiraFalha);
 }
 
+// senhas fora do padrão (curtas, longas demais ou vazadas) são desligadas antes de a API atender
+await using (var escopo = app.Services.CreateAsyncScope())
+{
+    await app.Services.GetRequiredService<AcessoPainel>()
+        .PrepararAsync(escopo.ServiceProvider.GetRequiredService<IVerificadorDeSenhaVazada>());
+}
+if (app.Services.GetRequiredService<ProvedorFido2>().Fido is null)
+    app.Logger.LogWarning("Passkeys desligadas: defina Passkeys__RpId e Passkeys__Origens__0 para usá-las.");
+
+app.UsarCabecalhosDeSeguranca();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseCors();
@@ -94,6 +134,7 @@ app.MapScalarApiReference("/docs", o => o
     .WithDefaultHttpClient(ScalarTarget.Shell, ScalarClient.Curl)
     // página pública de portfólio: sem barra de ferramentas/anúncios, assistente de IA nem telemetria
     .HideDeveloperTools()
+    .DisableDefaultFonts() // fontes do sistema: a página não busca nada fora da API
     .DisableAgent()
     .DisableMcp()
     .DisableTelemetry());

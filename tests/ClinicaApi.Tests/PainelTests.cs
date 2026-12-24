@@ -77,7 +77,7 @@ public sealed class PainelTests : IDisposable
     {
         await EntrarAsync();
         Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync(Rota)).StatusCode);
-        _api.Relogio.Advance(AcessoPainel.Validade + TimeSpan.FromMinutes(1));
+        _api.Relogio.Advance(SessoesDoPainel.TempoOcioso + TimeSpan.FromMinutes(1));
         Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Rota)).StatusCode);
     }
 
@@ -144,13 +144,16 @@ public sealed class PainelTests : IDisposable
     [Fact]
     public async Task Trocar_o_usuario_no_token_invalida_o_acesso()
     {
+        // o token é aleatório e não carrega o usuário: qualquer mudança nele, ou um usuário colado na frente, não vale
         var token = (await EntrarAsync("marina", "senha-da-marina")).Token;
-        foreach (var outro in new[] { "adm", "rafael", "" })
+        var trocado = (token[0] == 'A' ? "B" : "A") + token[1..];
+        foreach (var falso in new[] { "adm." + token, "rafael." + token, trocado, token[..^1] })
         {
-            _http.DefaultRequestHeaders.Authorization =
-                new AuthenticationHeaderValue("Bearer", outro + token[token.IndexOf('.')..]);
+            _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", falso);
             Assert.Equal(HttpStatusCode.Unauthorized, (await _http.GetAsync(Rota)).StatusCode);
         }
+        _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        Assert.Equal(HttpStatusCode.OK, (await _http.GetAsync(Rota)).StatusCode);
     }
 
     [Fact]

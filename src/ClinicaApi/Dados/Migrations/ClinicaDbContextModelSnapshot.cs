@@ -124,6 +124,56 @@ namespace ClinicaApi.Dados.Migrations
                     b.ToTable("Bloqueios");
                 });
 
+            modelBuilder.Entity("ClinicaApi.Dominio.EventoDeSeguranca", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Detalhe")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("HashAnterior")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Ip")
+                        .HasMaxLength(45)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("OcorridoEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Sequencia")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Usuario")
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HashAnterior")
+                        .IsUnique();
+
+                    b.HasIndex("Sequencia")
+                        .IsUnique();
+
+                    b.ToTable("EventosDeSeguranca");
+                });
+
             modelBuilder.Entity("ClinicaApi.Dominio.JanelaAtendimento", b =>
                 {
                     b.Property<int>("Id")
@@ -246,6 +296,62 @@ namespace ClinicaApi.Dados.Migrations
                             Inicio = new TimeOnly(14, 0, 0),
                             ProfissionalId = "beatriz"
                         });
+                });
+
+            modelBuilder.Entity("ClinicaApi.Dominio.Passkey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<byte[]>("ChavePublica")
+                        .IsRequired()
+                        .HasColumnType("BLOB");
+
+                    b.Property<uint>("Contador")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CriadaEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("IdDaCredencial")
+                        .IsRequired()
+                        .HasMaxLength(1023)
+                        .HasColumnType("BLOB");
+
+                    b.Property<byte[]>("IdDoUsuarioWebAuthn")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Sincronizada")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Transportes")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UsadaEmUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Usuario")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IdDaCredencial")
+                        .IsUnique();
+
+                    b.HasIndex("Usuario");
+
+                    b.ToTable("Passkeys");
                 });
 
             modelBuilder.Entity("ClinicaApi.Dominio.Profissional", b =>

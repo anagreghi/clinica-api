@@ -9,6 +9,8 @@ public sealed class ClinicaDbContext(DbContextOptions<ClinicaDbContext> options)
     public DbSet<Profissional> Profissionais => Set<Profissional>();
     public DbSet<Bloqueio> Bloqueios => Set<Bloqueio>();
     public DbSet<Agendamento> Agendamentos => Set<Agendamento>();
+    public DbSet<Passkey> Passkeys => Set<Passkey>();
+    public DbSet<EventoDeSeguranca> EventosDeSeguranca => Set<EventoDeSeguranca>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -56,6 +58,30 @@ public sealed class ClinicaDbContext(DbContextOptions<ClinicaDbContext> options)
             e.HasIndex(a => new { a.ProfissionalId, a.Inicio })
                 .IsUnique()
                 .HasFilter("\"Status\" = 'Confirmado'");
+        });
+
+        model.Entity<Passkey>(e =>
+        {
+            e.Property(p => p.Usuario).HasMaxLength(30);
+            e.HasIndex(p => p.Usuario);
+            e.Property(p => p.Nome).HasMaxLength(60);
+            e.Property(p => p.IdDaCredencial).HasMaxLength(1023);
+            e.HasIndex(p => p.IdDaCredencial).IsUnique();
+            e.Property(p => p.IdDoUsuarioWebAuthn).HasMaxLength(64);
+            e.Property(p => p.Transportes).HasMaxLength(100);
+        });
+
+        // só-inclusão: os gatilhos que recusam UPDATE e DELETE estão na migração SegurancaPasskeysERegistro
+        model.Entity<EventoDeSeguranca>(e =>
+        {
+            e.HasIndex(x => x.Sequencia).IsUnique();
+            e.HasIndex(x => x.HashAnterior).IsUnique(); // a corrente não pode ter bifurcação
+            e.Property(x => x.Tipo).HasMaxLength(40);
+            e.Property(x => x.Usuario).HasMaxLength(30);
+            e.Property(x => x.Ip).HasMaxLength(45);
+            e.Property(x => x.Detalhe).HasMaxLength(100);
+            e.Property(x => x.HashAnterior).HasMaxLength(64);
+            e.Property(x => x.Hash).HasMaxLength(64);
         });
 
         Semente.Aplicar(model);

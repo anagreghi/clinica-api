@@ -11,11 +11,14 @@ public sealed class LoginRequest
     public string? Usuario { get; set; }
 
     [Required(ErrorMessage = "Informe a senha.")]
-    [StringLength(200)]
+    [StringLength(RegrasDeSenha.Maximo, ErrorMessage = "A senha tem no máximo 128 caracteres.")]
     public string? Senha { get; set; }
 }
 
-public sealed record LoginResponse(string Token, DateTime ExpiraEmUtc, string? ProfissionalId);
+/// <param name="Token">Vai no header <c>Authorization: Bearer {token}</c>. O site guarda só na memória.</param>
+/// <param name="ExpiraEmUtc">Limite de 12 horas; antes disso, a sessão vence com 15 minutos sem uso.</param>
+/// <param name="Metodo">Como entrou: <c>senha</c> ou <c>passkey</c>.</param>
+public sealed record LoginResponse(string Token, DateTime ExpiraEmUtc, string? ProfissionalId, string Usuario, string Metodo);
 
 public sealed class NovoBloqueioRequest : IValidatableObject
 {

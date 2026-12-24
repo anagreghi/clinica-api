@@ -11,16 +11,25 @@ services:
       # origem do site Blazor no GitHub Pages, para o navegador poder chamar a API
       - key: Cors__Origens__0
         value: https://anagreghi.github.io
-      # senha da administração no painel (vê todos): o Render pede o valor ao criar o serviço
+      # senha da administração no painel (vê todos): o Render pede o valor ao criar o serviço.
+      # De 15 a 128 caracteres, sem regra de maiúscula ou símbolo; senha curta ou que já vazou na internet
+      # (conferida no Have I Been Pwned ao subir) fica desligada, com aviso no log
       - key: Painel__Senha
         sync: false
-      # senha de cada profissional (vê só as próprias sessões); sem valor, ele não entra
+      # senha de cada profissional (vê só as próprias sessões); sem valor, ele não entra nem com passkey
       - key: Painel__Senhas__marina
         sync: false
       - key: Painel__Senhas__rafael
         sync: false
       - key: Painel__Senhas__beatriz
         sync: false
+      # passkeys do painel: o domínio do site (RP ID) e o endereço de onde ele é aberto, sem barra no fim
+      - key: Passkeys__RpId
+        value: anagreghi.github.io
+      - key: Passkeys__Origens__0
+        value: https://anagreghi.github.io
+      - key: Passkeys__NomeRp
+        value: Acolher · Painel da clínica
       # aviso por e-mail ao profissional (Brevo); sem estes valores a API funciona sem avisar
       - key: Notificacao__ApiKey
         sync: false

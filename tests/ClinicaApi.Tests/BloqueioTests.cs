@@ -16,19 +16,24 @@ public sealed class BloqueioTests : IDisposable
         Converters = { new JsonStringEnumConverter() },
     };
 
+    // gerado a cada execução: as senhas têm o tamanho mínimo exigido (15) sem ser senha de verdade
+    private static readonly string Sufixo = Guid.NewGuid().ToString("N");
+
     private readonly ApiFactory _api = new();
     private readonly HttpClient _http;
 
     public BloqueioTests() => _http = _api.WithWebHostBuilder(b => b
-        .UseSetting("Painel:Senha", "s-adm")
-        .UseSetting("Painel:Senhas:marina", "s-marina")
-        .UseSetting("Painel:Senhas:rafael", "s-rafael")).CreateClient();
+        .UseSetting("Painel:Senha", Senha("adm"))
+        .UseSetting("Painel:Senhas:marina", Senha("marina"))
+        .UseSetting("Painel:Senhas:rafael", Senha("rafael"))).CreateClient();
+
+    private static string Senha(string usuario) => $"s-{usuario}-{Sufixo}";
 
     public void Dispose() => _api.Dispose();
 
     private async Task EntrarAsync(string usuario)
     {
-        var resposta = await _http.PostAsJsonAsync("/api/painel/login", new { usuario, senha = $"s-{usuario}" });
+        var resposta = await _http.PostAsJsonAsync("/api/painel/login", new { usuario, senha = Senha(usuario) });
         var login = await resposta.Content.ReadFromJsonAsync<LoginResponse>(Json);
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login!.Token);
     }
