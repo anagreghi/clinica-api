@@ -1,7 +1,7 @@
 # Acolher · API de agendamento
 
 API REST em **ASP.NET Core (.NET 10)** que faz o agendamento de sessões da clínica de psicologia
-**fictícia** Acolher. É o back-end do site [Acolher · Clínica de Psicologia](https://github.com/anagreghi/clinica-psicologia),
+**fictícia** Acolher. É o back-end do site [Acolher · Clínica de Psicologia](https://github.com/greghiapm/clinica-psicologia),
 feito em Blazor.
 
 Documentação interativa (OpenAPI + Scalar) em `/docs`.
@@ -162,8 +162,8 @@ No Render: **Environment** do serviço (os nomes já estão no `render.yaml`; os
 | Variável | Para quê |
 | --- | --- |
 | `Painel__Senha`, `Painel__Senhas__{id}` | Senhas da equipe, de 15 a 128 caracteres (já existiam; agora com as regras acima) |
-| `Passkeys__RpId` | Domínio do site onde a passkey é usada (o `render.yaml` traz `anagreghi.github.io`). Vazio desliga as passkeys: as rotas respondem 503 e a senha continua |
-| `Passkeys__Origens__0` | Endereço exato do site, sem barra no fim (`https://anagreghi.github.io`) |
+| `Passkeys__RpId` | Domínio do site onde a passkey é usada (o `render.yaml` traz `greghiapm.github.io`). Vazio desliga as passkeys: as rotas respondem 503 e a senha continua |
+| `Passkeys__Origens__0` | Endereço exato do site, sem barra no fim (`https://greghiapm.github.io`) |
 | `Passkeys__NomeRp` | Nome que o aparelho mostra ao criar a passkey |
 | `Painel__TentativasPorMinuto` | Opcional: limite de login por IP (padrão 5) |
 | `Painel__DesafiosPorMinuto` | Opcional: limite de desafios de passkey por IP (padrão 20) |
@@ -242,7 +242,7 @@ O banco `clinica.db` é criado e migrado ao iniciar.
 
 O repositório tem `Dockerfile` e `render.yaml`. No [Render](https://render.com): **New → Blueprint**,
 escolha o repositório e confirme. O `render.yaml` já libera o site
-`https://anagreghi.github.io` para chamar a API (CORS).
+`https://greghiapm.github.io` para chamar a API (CORS).
 
 > No plano gratuito o serviço "dorme" após um tempo sem acesso: a primeira requisição demora
 > cerca de 1 minuto, e o disco não é persistente (os agendamentos voltam ao zero quando o serviço reinicia),

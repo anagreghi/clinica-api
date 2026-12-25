@@ -17,7 +17,7 @@ public sealed class OpcoesDePasskeys
     /// <summary>Domínio do site, sem protocolo nem porta (o "RP ID" do WebAuthn). Vazio desliga as passkeys.</summary>
     public string? RpId { get; set; }
 
-    /// <summary>Endereços completos de onde o site é aberto, como <c>https://anagreghi.github.io</c>.</summary>
+    /// <summary>Endereços completos de onde o site é aberto, como <c>https://greghiapm.github.io</c>.</summary>
     public string[] Origens { get; set; } = [];
 
     /// <summary>Nome que o aparelho mostra ao criar a passkey.</summary>
