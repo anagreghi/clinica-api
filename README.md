@@ -114,8 +114,8 @@ NIST SP 800-63B-4 e LGPD).
 
 **4. Transporte e segredos**
 - HTTPS obrigatório (o Render redireciona HTTP para HTTPS) e **HSTS** de 1 ano em todas as respostas.
-- Senhas, chave da API de e-mail e demais segredos só em **variável de ambiente** (`sync: false` no `render.yaml`:
-  o valor é digitado no painel do Render e não fica no repositório).
+- Senhas, chave da API de e-mail e demais segredos só em **variável de ambiente** (no `render.yaml`, `generateValue` ou `sync: false`:
+  o valor é gerado ou digitado no Render e não fica no repositório).
 
 **5. Registro de segurança**
 - Tabela `EventosDeSeguranca` **só-inclusão**: gatilhos do SQLite recusam `UPDATE` e `DELETE`, e cada evento guarda
